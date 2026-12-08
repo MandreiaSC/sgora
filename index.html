@@ -93,6 +93,7 @@
   .seg{display:flex; background:#fff; border:1px solid var(--borda); border-radius:10px; padding:3px; gap:3px;}
   .seg button{flex:1; min-height:38px; border:0; border-radius:8px; background:none; font-size:15px; font-weight:600; color:var(--texto-sec);}
   .seg button.ativo{background:var(--verde); color:#fff;}
+  .seg.seg4 button{font-size:13.5px; padding:0 2px;}
   .ordem{background:none; border:0; font-size:13px; color:var(--texto-sec); min-height:36px;}
   .item-pac{display:flex; align-items:center; gap:10px; padding:10px 6px 10px 14px;}
   .item-pac button.abrir{flex:1; text-align:left; background:none; border:0; padding:0; color:var(--texto); font:inherit; min-width:0;}
@@ -768,7 +769,8 @@ function tocarSituacao() { if (!D.temPasse() || situacaoSinc.erro === 'SEM_PASSE
 TELAS.hoje = () => {
   const hoje = hojeISO();
   const ag = G.raq_agendamentos.filter((a) => a.data === hoje && a.status !== 'Cancelada').sort((a, b) => String(a.horario).localeCompare(String(b.horario)));
-  const lembretes = G.raq_lembretes.filter((l) => !l.feito && (!l.data || l.data <= hoje));
+  // como no Dashboard do notebook: só os lembretes de hoje que ainda não foram feitos
+  const lembretes = G.raq_lembretes.filter((l) => !l.feito && l.data === hoje).sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
   const mmdd = hoje.slice(5);
   const aniversario = pacientes().filter((p) => ['ativo', 'alta'].includes(situacao(p)) && p.nascimento && p.nascimento.slice(5, 10) === mmdd);
   const iniciais = (nomeExibicao(usuario) || '?').replace(/^Dr[a]?\.\s*/i, '').slice(0, 2).toUpperCase();
@@ -783,7 +785,7 @@ TELAS.hoje = () => {
           : '<p class="vazio">Nenhum agendamento hoje.</p>'}</div></section>
       <div class="dupla">
         <button class="mini lembretes" onclick="ir('lembretes')"><p>Lembretes ${lembretes.length ? `<span style="font-size:12px;background:#f6d3cf;border-radius:999px;padding:0 7px">${lembretes.length}</span>` : ''}</p>
-          ${lembretes.length ? `<ul>${lembretes.slice(0, 5).map((l) => `<li>${esc(l.texto)}</li>`).join('')}</ul>` : '<p style="font-weight:400;font-size:13px;color:#5c7570;margin:0">Nenhum lembrete.</p>'}</button>
+          ${lembretes.length ? `<ul>${lembretes.slice(0, 5).map((l) => `<li>${esc(l.texto)}</li>`).join('')}</ul>` : '<p style="font-weight:400;font-size:13px;color:#5c7570;margin:0">Nenhum lembrete hoje.</p>'}</button>
         <button class="mini aniversario" onclick="ir('aniversariantes')"><p>Aniversariantes ${aniversario.length ? `<span style="font-size:12px;background:#f6e3b8;border-radius:999px;padding:0 7px">${aniversario.length}</span>` : ''}</p>
           ${aniversario.length ? `<ul>${aniversario.map((p) => `<li>${esc(p.nome)}</li>`).join('')}</ul>` : '<p style="font-weight:400;font-size:13px;color:#5c7570;margin:0">Nenhum hoje.</p>'}</button>
       </div>
@@ -2255,9 +2257,24 @@ async function salvarFinanceiroCel(id, pidFixo) {
 }
 
 // ---------- Lembretes (como no notebook: adicionar, marcar feito, remover) ----------
+// Hoje / Esta semana (7 dias) / Este mês (30 dias), como os Aniversariantes; Todos mostra também os de dias passados.
+let lembPeriodo = 'hoje';
+function isoMaisDias(n) {
+  const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function periodoQueMostra(data, atual) {
+  const hoje = hojeISO();
+  const cabe = (p) => p === 'todos' || (data >= hoje && data <= { hoje, semana: isoMaisDias(7), mes: isoMaisDias(30) }[p]);
+  if (cabe(atual)) return atual;
+  return ['hoje', 'semana', 'mes', 'todos'].find(cabe);
+}
 TELAS.lembretes = () => {
   const hoje = hojeISO();
-  const lista = G.raq_lembretes.slice().sort((a, b) => (!!a.feito !== !!b.feito) ? (a.feito ? 1 : -1) : ((a.data || '').localeCompare(b.data || '') || (a.hora || '').localeCompare(b.hora || '')));
+  const ate = { hoje, semana: isoMaisDias(7), mes: isoMaisDias(30) }[lembPeriodo];
+  const noPeriodo = (l) => lembPeriodo === 'todos' || ((l.data || hoje) >= hoje && (l.data || hoje) <= ate);
+  const titulos = { hoje: 'Lembretes de hoje', semana: 'Lembretes da semana', mes: 'Lembretes do mês', todos: 'Todos os lembretes' };
+  const lista = G.raq_lembretes.filter(noPeriodo).sort((a, b) => (!!a.feito !== !!b.feito) ? (a.feito ? 1 : -1) : ((a.data || '').localeCompare(b.data || '') || (a.hora || '').localeCompare(b.hora || '')));
   app.innerHTML = `${topo('Lembretes')}
     <form class="conteudo" id="form-lemb" onsubmit="event.preventDefault(); adicionarLembreteCel()">
       <div class="cartao form-cartao">
@@ -2265,11 +2282,13 @@ TELAS.lembretes = () => {
         <div class="dupla">${campoData('Data', 'data', '')}${campoHora('Horário', 'hora', '')}</div>
         <button class="btn" type="submit">Adicionar</button>
       </div>
+      <div class="seg seg4">${[['hoje', 'Hoje'], ['semana', 'Esta semana'], ['mes', 'Este mês'], ['todos', 'Todos']].map(([v, t]) => `<button type="button" class="${lembPeriodo === v ? 'ativo' : ''}" onclick="lembPeriodo='${v}'; desenhar()">${t}</button>`).join('')}</div>
+      <div class="cab-lista"><b>${titulos[lembPeriodo]} (${lista.length})</b></div>
       ${lista.length ? `<div class="cartao">${lista.map((l) => `<div class="linha-lemb${l.feito ? ' feito' : ''}">
           <input type="checkbox" ${l.feito ? 'checked' : ''} aria-label="Feito" onchange="alternarLembreteCel('${esc(l.id)}')">
           <span class="tx">${esc(l.texto)}<small style="color:${l.feito ? '#9db3ae' : (l.data === hoje ? 'var(--verde-medio)' : 'var(--texto-sec)')}">${esc(l.data ? dataBR(l.data) : '—')}${l.hora ? ' às ' + esc(l.hora) : ''}${l.data === hoje && !l.feito ? ' (hoje)' : ''}</small></span>
           <button class="btn perigo pequeno" type="button" onclick="removerLembreteCel('${esc(l.id)}')">Remover</button></div>`).join('')}</div>`
-        : '<p class="vazio">Nenhum lembrete no momento.</p>'}
+        : `<p class="vazio">${lembPeriodo === 'hoje' ? 'Nenhum lembrete para hoje.' : lembPeriodo === 'todos' ? 'Nenhum lembrete no momento.' : 'Nenhum lembrete neste período.'}</p>`}
     </form>`;
 };
 async function adicionarLembreteCel() {
@@ -2279,7 +2298,9 @@ async function adicionarLembreteCel() {
   const hora = f.hora.value.trim();
   if (hora && !horaValida(hora)) { avisar('Horário: digite hh:mm (ex.: 09:30).'); f.hora.focus(); return; }
   const id = 'l_' + Date.now();
-  await salvarRegistro('raq_lembretes|' + id, { id, texto, data: datas.data || hojeISO(), hora, feito: false, avisado: false });
+  const data = datas.data || hojeISO();
+  await salvarRegistro('raq_lembretes|' + id, { id, texto, data, hora, feito: false, avisado: false });
+  lembPeriodo = periodoQueMostra(data, lembPeriodo); // o lembrete novo nunca "some" da tela
   desenhar();
 }
 async function alternarLembreteCel(id) {
@@ -2329,7 +2350,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.3</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.4</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
