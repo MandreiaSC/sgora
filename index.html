@@ -272,6 +272,23 @@
   .campo textarea{border:1px solid var(--borda); border-radius:10px; padding:10px 14px; font-size:16px; font-family:inherit; color:var(--texto); background:#fff; width:100%; min-height:96px; resize:vertical;}
   .marcar{display:flex; align-items:center; gap:10px; font-size:15px; font-weight:600; color:var(--texto-sec); min-height:40px;}
   .marcar input{width:22px; height:22px; flex:none; accent-color:var(--verde-claro);}
+  .botoes-rel .btn{min-height:44px; font-size:15px;}
+  .bloco-notas .ba-r{white-space:normal;}
+  .bloco-notas[open] .ba-r{display:block;}
+  .corpo-notas{display:flex; flex-direction:column; gap:10px; padding:12px 14px 14px; border-top:1px solid var(--borda);}
+  .corpo-notas .btn{min-height:44px; font-size:15px;}
+  .rot-notas{margin:2px 0 -4px; font-size:14px; font-weight:700; color:var(--texto-sec);}
+  .bloco-ag{padding:6px 14px 12px;}
+  .cab-bloco, .linha-bloco{display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,0.95fr) minmax(0,0.9fr) 52px; gap:6px; align-items:center;}
+  .cab-bloco{margin-top:10px; padding:0 2px 4px; font-size:12px; font-weight:700; color:var(--texto-sec);}
+  .cab-bloco span:last-child{text-align:center;}
+  .linha-bloco{padding:8px 0; border-top:1px solid var(--borda);}
+  .linha-bloco input[type=text]{width:100%; min-width:0; height:40px; border:1px solid var(--borda); border-radius:9px; padding:0 8px; font:inherit; font-size:15px; background:#fbfdfc;}
+  .linha-bloco .dia{font-size:14px; color:var(--texto-sec);}
+  .linha-bloco input[type=checkbox]{width:24px; height:24px; justify-self:center; accent-color:var(--verde-claro);}
+  .linha-bloco .sit{grid-column:1 / -1; min-height:0;}
+  .linha-bloco .sit:empty{display:none;}
+  .linha-bloco .sit .etiqueta{display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis;}
   .pac-fixo{margin:0; font-size:16px; font-weight:700; color:var(--verde-escuro);}
   .btn.perigo{background:#c0392b;}
   .btn.pequeno{min-height:40px; font-size:14px; width:auto; padding:0 14px;}
@@ -318,6 +335,8 @@
 <script src="nucleo.js"></script>
 <script src="armazem.js"></script>
 <script src="drive.js"></script>
+<script src="planilha.js"></script>
+<script src="relatorios.js"></script>
 <script>
 'use strict';
 // ====================== estado ======================
@@ -1524,18 +1543,23 @@ TELAS.agenda = () => {
       <label class="campo campo-filtro">Buscar paciente<input type="search" id="f-busca" placeholder="Nome do paciente..." value="${esc(filtroAg.busca)}" oninput="filtroAg.busca=this.value; buscarDepois(listarAgenda)"></label>
       ${camposPeriodo(filtroAg, 'lerFiltroAg()')}
       ${campoSelect('Status', 'f-status', OPCOES_STATUS, filtroAg.status, 'lerFiltroAg()')}
+      ${botoesRelatorio('agenda')}
       <div class="cab-lista"><b id="titulo-lista"></b><button class="ordem" onclick="filtroAg.desc=!filtroAg.desc; listarAgenda()" id="btn-ordem"></button></div>
       <div id="lista-ag" style="display:flex;flex-direction:column;gap:12px"></div>
     </div>`;
   listarAgenda();
 };
-function listarAgenda() {
+// a lista da tela, com os filtros e a ordem escolhidos (o relatório sai igual à tela)
+function listaAgendaAtual() {
   const termo = filtroAg.busca.trim().toLowerCase();
   const per = intervaloPeriodo(filtroAg.periodo, filtroAg.ini, filtroAg.fim);
   const st = (s) => (s === 'Aguardando confirmação' ? '' : (s || ''));
   let lista = G.raq_agendamentos.filter((a) => (filtroAg.status === 'todos' || st(a.status) === filtroAg.status) && noPeriodo(a.data, per));
   if (termo) lista = lista.filter((a) => nomeDoRegistro(a).toLowerCase().includes(termo));
-  lista.sort((a, b) => (String(a.data) + (a.horario || '')).localeCompare(String(b.data) + (b.horario || '')) * (filtroAg.desc ? -1 : 1));
+  return lista.sort((a, b) => (String(a.data) + (a.horario || '')).localeCompare(String(b.data) + (b.horario || '')) * (filtroAg.desc ? -1 : 1));
+}
+function listarAgenda() {
+  const lista = listaAgendaAtual();
   document.getElementById('titulo-lista').textContent = `${lista.length} ${lista.length === 1 ? 'agendamento' : 'agendamentos'}`;
   document.getElementById('btn-ordem').textContent = filtroAg.desc ? 'Data ▼ mais recentes' : 'Data ▲ próximas';
   const dias = []; lista.forEach((a) => { const u = dias[dias.length - 1]; if (u && u.data === a.data) u.itens.push(a); else dias.push({ data: a.data, itens: [a] }); });
@@ -1589,6 +1613,8 @@ TELAS.financeiro = () => {
       <label class="campo campo-filtro">Buscar paciente<input type="search" id="f-busca" placeholder="Nome do paciente..." value="${esc(filtroFin.busca)}" oninput="filtroFin.busca=this.value; buscarDepois(listarFinanceiro)"></label>
       ${camposPeriodo(filtroFin, 'lerFiltroFin()')}
       <div class="dupla">${campoSelect('Pagamento', 'f-pag', OPCOES_PAGAMENTO, filtroFin.pagamento, 'lerFiltroFin()')}${campoSelect('Nota fiscal', 'f-nota', OPCOES_NOTA, filtroFin.nota, 'lerFiltroFin()')}</div>
+      ${botoesRelatorio('financeiro')}
+      ${blocoNotasFiscais()}
       <div class="totais" id="totais-fin"></div>
       <div class="cab-lista"><b id="titulo-lista"></b><button class="ordem" onclick="filtroFin.desc=!filtroFin.desc; listarFinanceiro()" id="btn-ordem"></button></div>
       <div id="lista-fin" class="cartao"></div>
@@ -1607,12 +1633,15 @@ function totaisHtml(lista, filtroPagamento) {
   if (so === 'abonado' || (!so && abo)) partes.push(it('Abonado', real(abo)));
   return lista.length ? partes.join('') : '';
 }
-function listarFinanceiro() {
+function listaFinanceiroAtual() {
   const termo = filtroFin.busca.trim().toLowerCase();
   const per = intervaloPeriodo(filtroFin.periodo, filtroFin.ini, filtroFin.fim);
   let lista = G.raq_financeiro.filter((f) => noPeriodo(f.data, per) && (filtroFin.pagamento === 'todos' || f.pagamento === filtroFin.pagamento) && (filtroFin.nota === 'todos' || f.notaFiscal === filtroFin.nota));
   if (termo) lista = lista.filter((f) => nomeDoRegistro(f).toLowerCase().includes(termo));
-  lista.sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')) * (filtroFin.desc ? -1 : 1));
+  return lista.sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')) * (filtroFin.desc ? -1 : 1));
+}
+function listarFinanceiro() {
+  const lista = listaFinanceiroAtual();
   document.getElementById('totais-fin').innerHTML = totaisHtml(lista, filtroFin.pagamento);
   document.getElementById('titulo-lista').textContent = `${lista.length} ${lista.length === 1 ? 'lançamento' : 'lançamentos'}`;
   document.getElementById('btn-ordem').textContent = filtroFin.desc ? 'Data ▼ mais recentes' : 'Data ▲ mais antigas';
@@ -2061,10 +2090,106 @@ TELAS.formAgendamento = (id, pidFixo) => {
         <label class="campo campo-form" id="grp-endereco"${a.local === 'Externo' ? '' : ' style="display:none"'}>Endereço do atendimento<input type="text" name="endereco" value="${esc(a.endereco || '')}"></label>
         ${selectPares('Status', 'status', a.status === 'Aguardando confirmação' ? '' : (a.status || ''), [['', 'Selecione'], ['Confirmada', 'Confirmada'], ['Cancelada', 'Cancelada'], ['Concluída', 'Concluída']])}
       </div>
+      ${id ? '' : `<div class="cartao bloco-ag">
+        <label class="marcar"><input type="checkbox" name="bloco" onchange="atualizarBlocoCel()">Agendar mais de uma consulta</label>
+        <div id="bloco-corpo" style="display:none">
+          <div class="form-cartao" style="padding:0;box-shadow:none;margin-top:6px">
+            ${meia(selectPares('Repetir', 'blocoRepetir', '7', [['7', 'Toda semana'], ['14', 'A cada 2 semanas'], ['mes', 'Todo mês']], 'onchange="atualizarBlocoCel()"'))}
+            ${meia(campoForm('Quantidade de consultas', 'blocoQtd', '4', 'text', 'inputmode="numeric" maxlength="2" autocomplete="off" onfocus="selecionarTudo(this)" oninput="this.value=this.value.replace(/\\D/g,\'\'); atualizarBlocoCel()"'))}
+          </div>
+          <div id="bloco-lista"></div>
+        </div></div>`}
       ${id ? botaoExcluir(`excluirComPergunta('raq_agendamentos|${esc(id)}', 'Tem certeza que deseja excluir este agendamento? Esta ação não pode ser desfeita.', 'Agendamento excluído.')`, 'este agendamento') : ''}
       ${barraSalvar()}
     </form>`;
+  if (!id) {
+    // agendamento em bloco: começa sempre desligado; a lista acompanha a data, o horário e a duração do formulário
+    blocoCel = { chave: '', datas: {}, horarios: {}, marcadas: {} };
+    const f = document.getElementById('form-ag');
+    const seguir = (e) => { if (['data', 'horario', 'duracao'].includes(e.target.name)) atualizarBlocoCel(); };
+    f.addEventListener('input', seguir); f.addEventListener('change', seguir);
+  }
 };
+
+/* ---------- Agendamento em bloco (mesmas regras do notebook: _datasDoBloco, _linhasDoBloco, _salvarAgendamentosEmBloco) ----------
+   Várias consultas de uma vez: a partir da data e do horário do formulário, repete toda semana, a cada 2 semanas
+   ou todo mês. Cada data mostra se o horário está livre ou ocupado (contando a duração); dá para trocar a data ou o
+   horário de cada linha e desmarcar. Ocupada começa desmarcada. Sem sugestões. */
+let blocoCel = { chave: '', datas: {}, horarios: {}, marcadas: {} };
+function somarDiasISO(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function somarMesesISO(iso, n) {
+  const [a, m, d] = iso.split('-').map(Number);
+  const ultimo = new Date(a, m - 1 + n + 1, 0).getDate(); // dia 31 em mês curto vira o último dia do mês
+  const x = new Date(a, m - 1 + n, Math.min(d, ultimo), 12);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+}
+function linhasDoBlocoCel(f) {
+  const base = isoDeBr(f.data.value);
+  if (!base) return [];
+  const qtd = Math.min(30, Math.max(1, parseInt(f.blocoQtd.value, 10) || 1));
+  const rep = f.blocoRepetir.value;
+  const chave = base + '|' + rep;   // mudou a 1ª data ou a repetição: os ajustes à mão deixam de valer
+  if (blocoCel.chave !== chave) blocoCel = { chave, datas: {}, horarios: {}, marcadas: {} };
+  const horarioBase = horaValida(f.horario.value.trim()) ? f.horario.value.trim() : '';
+  return Array.from({ length: qtd }, (_, i) => {
+    const data = blocoCel.datas[i] || (rep === 'mes' ? somarMesesISO(base, i) : somarDiasISO(base, i * Number(rep)));
+    const horario = blocoCel.horarios[i] || horarioBase;
+    const conflito = horario ? conflitoNaAgenda(data, horario, f.duracao.value, null) : null;
+    const marcada = i in blocoCel.marcadas ? blocoCel.marcadas[i] : !conflito;
+    return { i, data, horario, conflito, marcada };
+  });
+}
+function atualizarBlocoCel() {
+  const f = document.getElementById('form-ag'); if (!f || !f.bloco) return;
+  const ligado = f.bloco.checked;
+  document.getElementById('bloco-corpo').style.display = ligado ? '' : 'none';
+  if (!ligado) return;
+  const linhas = linhasDoBlocoCel(f);
+  const caixa = document.getElementById('bloco-lista');
+  if (!linhas.length) { caixa.innerHTML = '<p class="vazio" style="padding:10px 0 2px">Escolha a data e o horário da primeira consulta.</p>'; return; }
+  caixa.innerHTML = `<div class="cab-bloco"><span>Data</span><span>Dia</span><span>Horário</span><span>Agendar</span></div>` + linhas.map((l) => {
+    const nome = l.conflito ? (l.conflito.pacienteId ? nomePaciente(l.conflito.pacienteId) : (l.conflito.pacienteNomeAvulso || '—')) : '';
+    const dia = DIAS[new Date(l.data + 'T12:00:00').getDay()].replace('-feira', '');
+    return `<div class="linha-bloco">
+      <input type="text" inputmode="numeric" maxlength="10" aria-label="Data" value="${esc(dataBR(l.data))}" onfocus="selecionarTudo(this)" oninput="this.value=MASCARAS.data(this.value)" onchange="blocoAjustarCel(${l.i}, 'datas', this.value)">
+      <span class="dia">${esc(dia)}</span>
+      <input type="text" inputmode="numeric" maxlength="5" aria-label="Horário" value="${esc(l.horario)}" placeholder="hh:mm" onfocus="selecionarTudo(this)" oninput="this.value=MASCARAS.hora(this.value)" onchange="blocoAjustarCel(${l.i}, 'horarios', this.value)">
+      <input type="checkbox" aria-label="Agendar" ${l.marcada ? 'checked' : ''} onchange="blocoCel.marcadas[${l.i}] = this.checked">
+      <span class="sit">${l.conflito ? `<span class="etiqueta" style="background:#fdf1e3;color:#a5560a">Ocupado — ${esc(nome)}</span>` : (l.horario ? '<span class="etiqueta" style="background:#e3f5ef;color:#1d7a6d">Livre</span>' : '')}</span>
+    </div>`;
+  }).join('');
+}
+// troca à mão a data ou o horário de uma linha (a situação é conferida de novo)
+function blocoAjustarCel(i, campo, valor) {
+  valor = String(valor || '').trim();
+  if (campo === 'datas') { const v = isoDeBr(valor); if (!v) { avisar('Data inválida. Digite dd/mm/aaaa.'); atualizarBlocoCel(); return; } valor = v; }
+  else if (!horaValida(valor)) { avisar('Horário: digite hh:mm (ex.: 09:30).'); atualizarBlocoCel(); return; }
+  blocoCel[campo][i] = valor;
+  delete blocoCel.marcadas[i];
+  atualizarBlocoCel();
+}
+async function salvarBlocoCel(f, pac) {
+  if (f.status.value === 'Concluída') { avisar('Consultas futuras não podem ser agendadas como Concluída.'); return; }
+  const escolhidas = linhasDoBlocoCel(f).filter((l) => l.marcada);
+  if (!escolhidas.length) { avisar('Marque ao menos uma data.'); return; }
+  if (escolhidas.some((l) => !horaValida(l.horario))) { avisar('Horário: digite hh:mm (ex.: 09:30).'); f.horario.focus(); return; }
+  const ocupadas = escolhidas.filter((l) => l.conflito).length;
+  if (!(await perguntar(`Agendar ${escolhidas.length} consulta(s)?` + (ocupadas ? `\n\n${ocupadas} delas em horário já ocupado.` : ''), 'Agendar', 'Cancelar'))) return;
+  const comum = {
+    pacienteId: pac.pacienteId, pacienteNomeAvulso: pac.pacienteNomeAvulso,
+    duracao: Number(f.duracao.value) || 60, local: f.local.value,
+    endereco: f.local.value === 'Externo' ? f.endereco.value.trim() : '', status: f.status.value,
+    consultaGeradaId: null, financeiroGeradoId: null,
+  };
+  const base = Date.now();
+  for (let i = 0; i < escolhidas.length; i++) {
+    const l = escolhidas[i], id = 'ag_' + base + '_' + i;
+    await salvarRegistro('raq_agendamentos|' + id, { id, data: l.data, horario: l.horario, ...comum });
+  }
+  formularioAlterado = false;
+  avisar(`${escolhidas.length} agendamento(s) salvo(s).`);
+  pilha.pop(); desenhar();
+}
 async function salvarAgendamentoCel(id, pidFixo) {
   const f = document.getElementById('form-ag');
   const anterior = id ? G.raq_agendamentos.find((x) => x.id === id) : null;
@@ -2073,6 +2198,7 @@ async function salvarAgendamentoCel(id, pidFixo) {
   const datas = lerDatas(f, [['data', 'Data da consulta', true]]); if (!datas) return;
   const horario = f.horario.value.trim();
   if (!horaValida(horario)) { avisar('Horário: digite hh:mm (ex.: 09:30).'); f.horario.focus(); return; }
+  if (!id && f.bloco && f.bloco.checked) return salvarBlocoCel(f, pac);
   const dados = {
     id: id || ('ag_' + Date.now()), pacienteId: pac.pacienteId, pacienteNomeAvulso: pac.pacienteNomeAvulso,
     data: datas.data, horario, duracao: Number(f.duracao.value) || 60, local: f.local.value,
@@ -2257,24 +2383,19 @@ async function salvarFinanceiroCel(id, pidFixo) {
 }
 
 // ---------- Lembretes (como no notebook: adicionar, marcar feito, remover) ----------
-// Hoje / Esta semana (7 dias) / Este mês (30 dias), como os Aniversariantes; Todos mostra também os de dias passados.
+// Hoje / Esta semana (domingo a sábado) / Este mês (do dia 1º ao último), pelo calendário, como na Agenda; Todos mostra tudo.
 let lembPeriodo = 'hoje';
-function isoMaisDias(n) {
-  const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 function periodoQueMostra(data, atual) {
-  const hoje = hojeISO();
-  const cabe = (p) => p === 'todos' || (data >= hoje && data <= { hoje, semana: isoMaisDias(7), mes: isoMaisDias(30) }[p]);
+  const cabe = (p) => p === 'todos' || noPeriodo(data, intervaloPeriodo(p));
   if (cabe(atual)) return atual;
   return ['hoje', 'semana', 'mes', 'todos'].find(cabe);
 }
 TELAS.lembretes = () => {
   const hoje = hojeISO();
-  const ate = { hoje, semana: isoMaisDias(7), mes: isoMaisDias(30) }[lembPeriodo];
-  const noPeriodo = (l) => lembPeriodo === 'todos' || ((l.data || hoje) >= hoje && (l.data || hoje) <= ate);
+  const per = intervaloPeriodo(lembPeriodo);
+  const doPeriodo = (l) => lembPeriodo === 'todos' || noPeriodo(l.data || hoje, per);
   const titulos = { hoje: 'Lembretes de hoje', semana: 'Lembretes da semana', mes: 'Lembretes do mês', todos: 'Todos os lembretes' };
-  const lista = G.raq_lembretes.filter(noPeriodo).sort((a, b) => (!!a.feito !== !!b.feito) ? (a.feito ? 1 : -1) : ((a.data || '').localeCompare(b.data || '') || (a.hora || '').localeCompare(b.hora || '')));
+  const lista = G.raq_lembretes.filter(doPeriodo).sort((a, b) => (!!a.feito !== !!b.feito) ? (a.feito ? 1 : -1) : ((a.data || '').localeCompare(b.data || '') || (a.hora || '').localeCompare(b.hora || '')));
   app.innerHTML = `${topo('Lembretes')}
     <form class="conteudo" id="form-lemb" onsubmit="event.preventDefault(); adicionarLembreteCel()">
       <div class="cartao form-cartao">
@@ -2350,7 +2471,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.4</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.6</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
