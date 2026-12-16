@@ -1017,8 +1017,26 @@ function campoData(rotulo, nome, iso, depois = '') {
 function campoHora(rotulo, nome, valor) {
   return campoForm(rotulo, nome, valor, 'text', 'inputmode="numeric" placeholder="hh:mm" maxlength="9" autocomplete="off" onfocus="selecionarTudo(this)" oninput="this.value=MASCARAS.hora(this.value)"');
 }
-// ao tocar no campo, tudo fica selecionado: o que se digita substitui a data/hora que estava lá (no iPhone precisa esperar o toque)
-function selecionarTudo(el) { setTimeout(() => { try { el.setSelectionRange(0, el.value.length); } catch (e) { /* nada */ } }, 0); }
+// digitar por cima: ao tocar, o campo se esvazia e mostra em cinza o que havia; o que se digita começa do zero.
+// Sair sem digitar nada devolve o valor antigo. (Antes selecionava o texto, mas no iPhone a seleção às vezes
+// não pegava, o cursor ficava no meio e os números se misturavam — ex.: data indo para 2029.)
+function selecionarTudo(el) {
+  if (el.dataset.porCima) return;
+  const antes = el.value, ph = el.getAttribute('placeholder');
+  if (!antes) return;
+  el.dataset.porCima = '1';
+  let mexeu = false;
+  const aoDigitar = () => { mexeu = true; };
+  el.addEventListener('input', aoDigitar);
+  el.addEventListener('blur', () => {
+    el.removeEventListener('input', aoDigitar);
+    delete el.dataset.porCima;
+    if (ph === null) el.removeAttribute('placeholder'); else el.setAttribute('placeholder', ph);
+    if (!mexeu && !el.value) el.value = antes;
+  }, { once: true });
+  el.setAttribute('placeholder', antes);
+  el.value = '';
+}
 // lê as datas do formulário; se alguma estiver errada, avisa, põe o cursor nela e devolve null
 function lerDatas(f, pares) {
   const r = {};
@@ -2471,7 +2489,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.6</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.7</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
