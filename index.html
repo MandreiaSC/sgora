@@ -206,6 +206,9 @@
   .bloco-abrir .ba-r{font-size:13px; color:var(--texto-sec); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .bloco-abrir[open] .ba-r{display:none;}
   .bloco-abrir .dados{border-top:1px solid var(--borda);}
+.form-doc{display:flex; flex-direction:column; gap:12px; padding:14px;}
+.dupla-campos{display:grid; grid-template-columns:1fr 1fr; gap:10px; align-items:end;}
+.bloco-doc + .bloco-doc{margin-top:10px;}
   .obs{font-size:13px; font-style:italic; color:var(--texto-ter); font-weight:400 !important;}
   .rot-tab{margin:12px 14px 6px; font-size:14px; font-weight:700; color:var(--verde-medio);}
   .tab-neural{width:calc(100% - 28px); margin:0 14px 12px; border-collapse:collapse; font-size:14px; table-layout:fixed;}
@@ -337,6 +340,7 @@
 <script src="drive.js"></script>
 <script src="planilha.js"></script>
 <script src="relatorios.js"></script>
+<script src="documentos_pdf.js"></script>
 <script>
 'use strict';
 // ====================== estado ======================
@@ -547,6 +551,7 @@ async function configurarCodigo() {
 const TENTATIVAS = 'sgora_tentativas';
 TELAS.entrar = (erro) => {
   const temBio = Object.keys(lerBio()).length > 0;
+  if (!D.temPasse() && D.preparar) D.preparar().catch(() => { /* sem internet: entra assim mesmo */ });
   let ultimo = ''; try { ultimo = localStorage.getItem(ULTIMO_LOGIN) || ''; } catch (e) { /* nada */ }
   app.innerHTML = `<div class="tela-entrada"><img src="maos.png" alt=""><p class="marca">SGO_RA</p>
     <form class="quadro-entrada" onsubmit="event.preventDefault(); entrarNoSistema()">
@@ -561,7 +566,16 @@ TELAS.entrar = (erro) => {
     </form>
     <p class="rodape-entrada">O mesmo usuário e a mesma senha do notebook.</p></div>`;
 };
+// Ao entrar, o passe do Google (1 hora) é renovado no MESMO toque: o iPhone só deixa a janela do Google abrir logo
+// depois de um toque, por isso o pedido sai antes de conferir a senha. Sem internet ou se falhar, entra assim mesmo
+// (fica o "Toque para atualizar com o Google").
+let _renovandoGoogle = null;
+function renovarGoogleNoToque() {
+  if (D.temPasse() || _renovandoGoogle) return;
+  _renovandoGoogle = D.entrar().then(() => true, () => false).finally(() => { setTimeout(() => { _renovandoGoogle = null; }, 0); });
+}
 async function entrarNoSistema() {
+  renovarGoogleNoToque();
   const login = document.getElementById('login-usuario').value.trim().toLowerCase();
   const senha = document.getElementById('login-senha').value;
   let t = {}; try { t = JSON.parse(localStorage.getItem(TENTATIVAS) || '{}'); } catch (e) { t = {}; }
@@ -588,6 +602,7 @@ function podeEntrar(u) {
 async function concluirEntrada(u) {
   try { localStorage.setItem(ULTIMO_LOGIN, u.login); } catch (e) { /* nada */ }
   usuario = u; pilha = [['hoje', []]]; desenhar();
+  if (_renovandoGoogle) { _renovandoGoogle.then(() => { if (usuario) atualizar(true); }); return; }
   atualizar(true);
 }
 function sair() { usuario = null; pilha = [['entrar', []]]; desenhar(); }
@@ -896,6 +911,7 @@ TELAS.ficha = (id) => {
   const pend = fin.filter((f) => situacaoPag(f) === 'pendente').length;
   const prox = G.raq_agendamentos.filter((a) => a.pacienteId === id && a.status !== 'Cancelada' && a.data >= hojeISO()).sort((a, b) => (a.data + (a.horario || '')).localeCompare(b.data + (b.horario || '')))[0];
   const nArq = ((G.raq_arquivos_pacientes || {})[id] || []).length;
+  const nDocs = ((G.raq_arquivos_pacientes || {})[id] || []).filter((a) => a.origem === 'documento-avulso').length;
   const plural = (q, um, varios) => `${q} ${q === 1 ? um : varios}`;
   const ddmm = (iso) => dataBR(iso).slice(0, 5);
   const ini = iniciaisDe(p.nome);
@@ -921,7 +937,7 @@ TELAS.ficha = (id) => {
         ${bt(`ir('financeiroFicha','${esc(id)}')`, 'R$', 'Financeiro', pend ? plural(pend, 'pendente', 'pendentes') : (fin.length ? 'Em dia' : 'Sem lançamentos'), pend > 0)}
         ${bt(`ir('agendaFicha','${esc(id)}')`, 'Ag', 'Agenda', prox ? `Próxima ${ddmm(prox.data)}` : 'Sem agendamento')}
         ${bt(`ir('arquivos','${esc(id)}')`, 'Ar', 'Arquivos anexados', nArq ? plural(nArq, 'arquivo', 'arquivos') : 'Nenhum')}
-        ${bt(`ir('embreve','Documentos avulsos')`, 'Do', 'Documentos avulsos', 'Na próxima versão')}
+        ${bt(`ir('documentos','${esc(id)}')`, 'Do', 'Documentos avulsos', nDocs ? plural(nDocs, 'cópia guardada', 'cópias guardadas') : 'Encaminhamento, atestado...')}
         ${bt(`ir('embreve','Exportar ficha')`, 'PDF', 'Exportar ficha', 'Na próxima versão')}
       </div>
       ${sit === 'ativo' ? `<div class="dupla acoes-ficha"><button class="btn medio" onclick="altaPaciente('${esc(id)}')">Alta fisioterapêutica</button><button class="btn claro" onclick="novaFase('${esc(id)}')">Nova fase de tratamento</button></div>` : ''}
@@ -1808,6 +1824,108 @@ async function excluirArquivosCel(pid) {
   avisar(ids.length + ' arquivo(s) excluído(s).');
   desenhar();
 }
+// ---------- Documentos avulsos da ficha — campos e textos do submenu do notebook (aba-documentos) ----------
+// Cada documento num bloco que abre ao tocar (só um aberto por vez). "Gerar" monta o PDF no aparelho
+// (documentos_pdf.js) com o fundo e a assinatura que chegam do notebook; na prévia: Enviar PDF e
+// Guardar uma cópia em Arquivos anexados (no notebook a cópia também é perguntada).
+const DOCS_FICHA = [
+  { tipo: 'encaminhamento', titulo: 'Encaminhamento', botao: 'Gerar encaminhamento' },
+  { tipo: 'atestado', titulo: 'Atestado fisioterapêutico', botao: 'Gerar atestado' },
+  { tipo: 'declaracao', titulo: 'Declaração de comparecimento', botao: 'Gerar declaração' },
+  { tipo: 'receituario', titulo: 'Receituário livre', botao: 'Gerar receituário' },
+];
+const rascunhoDocs = {};   // o que foi digitado continua lá se a tela for redesenhada (só na memória)
+let docAberto = null;
+function campoDocs(pid, tipo, nome) { const r = (rascunhoDocs[pid] || {})[tipo] || {}; return r[nome]; }
+function guardarRascunhoDoc(pid, tipo, form) {
+  const r = (rascunhoDocs[pid] = rascunhoDocs[pid] || {});
+  r[tipo] = Object.fromEntries([...form.elements].filter((e) => e.name).map((e) => [e.name, e.value]));
+}
+function abrirBlocoDoc(el, tipo) {
+  if (!el.open) { if (docAberto === tipo) docAberto = null; return; }
+  docAberto = tipo;
+  document.querySelectorAll('details.bloco-doc').forEach((d) => { if (d !== el) d.open = false; });
+}
+TELAS.documentos = (id) => {
+  const p = pacientes().find((x) => x.id === id) || {};
+  const v = (tipo, nome, padrao = '') => { const x = campoDocs(id, tipo, nome); return x === undefined ? padrao : x; };
+  const corpoDoc = (tipo) => {
+    if (tipo === 'encaminhamento') return `${campoTexto('Evolução', 'evolucao', v(tipo, 'evolucao'))}${campoTexto('Encaminhamento', 'encaminhamento', v(tipo, 'encaminhamento'))}`;
+    if (tipo === 'atestado') return `<div class="dupla-campos">${campoForm('Data da consulta', 'data', v(tipo, 'data', brDeIso(hojeISO())), 'text', 'inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="18" autocomplete="off" onfocus="selecionarTudo(this)" oninput="this.value=MASCARAS.data(this.value)"')}
+      ${campoForm('Dias de afastamento', 'dias', v(tipo, 'dias'), 'text', 'inputmode="numeric" maxlength="3" autocomplete="off" oninput="this.value=this.value.replace(/\\D/g,\'\')"')}</div>`;
+    if (tipo === 'declaracao') return `${campoForm('Data', 'data', v(tipo, 'data', brDeIso(hojeISO())), 'text', 'inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="18" autocomplete="off" onfocus="selecionarTudo(this)" oninput="this.value=MASCARAS.data(this.value)"')}
+      <div class="dupla-campos">${campoHora('Horário de entrada', 'horaIni', v(tipo, 'horaIni'))}${campoHora('Horário de saída', 'horaFim', v(tipo, 'horaFim'))}</div>`;
+    return campoTexto('Receita', 'texto', v(tipo, 'texto'), 8);
+  };
+  app.innerHTML = `${topo('Documentos avulsos')}${faixaDoPaciente(p.id)}
+    <div class="conteudo">
+      ${DOCS_FICHA.map((d) => `<details class="cartao bloco-abrir bloco-doc" data-doc="${d.tipo}" ${docAberto === d.tipo ? 'open' : ''} ontoggle="abrirBlocoDoc(this,'${d.tipo}')">
+        <summary><span class="ba-t">${esc(d.titulo)}</span></summary>
+        <form class="dados form-doc" id="form-doc-${d.tipo}" oninput="guardarRascunhoDoc('${esc(id)}','${d.tipo}',this)" onsubmit="event.preventDefault(); gerarDocumentoCel('${esc(id)}','${d.tipo}')">
+          ${corpoDoc(d.tipo)}
+          ${campoForm('Data do documento (opcional)', 'dataDoc', v(d.tipo, 'dataDoc'), 'text', 'inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="18" autocomplete="off" onfocus="selecionarTudo(this)" oninput="this.value=MASCARAS.data(this.value)"')}
+          <button class="btn" type="submit">${esc(d.botao)}</button>
+        </form></details>`).join('')}
+    </div>`;
+};
+let _docPronto = null;
+async function gerarDocumentoCel(pid, tipo) {
+  const f = document.getElementById('form-doc-' + tipo); if (!f) return;
+  const datas = lerDatas(f, [['data', tipo === 'atestado' ? 'Data da consulta' : 'Data', false], ['dataDoc', 'Data do documento', false]]); if (!datas) return;
+  for (const [nome, rotulo] of [['horaIni', 'Horário de entrada'], ['horaFim', 'Horário de saída']]) {
+    if (f[nome] && f[nome].value.trim() && !horaValida(f[nome].value.trim())) { avisar(`${rotulo}: horário inválido. Digite hh:mm.`); f[nome].focus(); return; }
+  }
+  const p = pacienteDe(pid); if (!p) return;
+  const rec = await recursosDocumentos();
+  if (!rec || !rec.imagens) { avisar('A aparência dos documentos ainda não chegou do notebook. Abra o SGO_RA no notebook com internet e tente de novo.'); return; }
+  const val = (n) => (f[n] ? f[n].value.trim() : '');
+  const dados = { nome: p.nome || '', sexo: p.sexo || '', nascimento: p.nascimento || '', cpf: p.cpf || '', identidade: p.identidade || '',
+    evolucao: val('evolucao'), encaminhamento: val('encaminhamento'), texto: val('texto'), dias: val('dias'),
+    horaIni: val('horaIni'), horaFim: val('horaFim'), data: datas.data, dataDoc: datas.dataDoc };
+  avisar('Montando o documento...');
+  let bytes;
+  try { bytes = await gerarDocumentoAvulsoPDF(tipo, dados, rec.imagens); }
+  catch (e) { avisar(e.message === 'SEM_APARENCIA' ? 'A aparência dos documentos ainda não chegou do notebook. Abra o SGO_RA no notebook com internet e tente de novo.' : 'Não foi possível montar o documento.'); return; }
+  // nome igual ao da cópia do notebook (ex.: declaracao151226)
+  const h = new Date(); const sufixo = String(h.getDate()).padStart(2, '0') + String(h.getMonth() + 1).padStart(2, '0') + String(h.getFullYear()).slice(-2);
+  const titulo = DOCS_FICHA.find((d) => d.tipo === tipo).titulo;
+  _docPronto = { pid, tipo, sufixo, bytes, arquivo: new File([bytes], `${tipo}${sufixo}.pdf`, { type: 'application/pdf' }), guardado: false };
+  try {
+    await verPdf(new Blob([bytes], { type: 'application/pdf' }), titulo,
+      `<div class="dupla" style="margin-top:12px"><button class="btn" id="btn-enviar-doc" onclick="enviarDocPronto()">Enviar PDF</button><button class="btn medio" id="btn-guardar-doc" onclick="guardarDocPronto(this)">Guardar cópia</button></div>`);
+  } catch (e) { avisar('Não foi possível mostrar o documento.'); }
+}
+async function enviarDocPronto() {
+  const d = _docPronto; if (!d) return;
+  if (navigator.canShare && navigator.canShare({ files: [d.arquivo] })) {
+    try { await navigator.share({ files: [d.arquivo], title: d.arquivo.name }); } catch (e) { /* cancelou */ }
+    return;
+  }
+  const url = URL.createObjectURL(d.arquivo); const l = document.createElement('a'); l.href = url; l.download = d.arquivo.name; document.body.appendChild(l); l.click(); l.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+// cópia em Arquivos anexados, como o _salvarDocAvulsoSeAplicavel do notebook (aqui guardada em PDF)
+async function guardarDocPronto(botao) {
+  const d = _docPronto; if (!d || d.guardado) return;
+  const p = pacienteDe(d.pid); if (!p) return;
+  if (!(await perguntar(`Deseja guardar uma cópia deste documento em "Arquivos anexados" de ${p.nome}?`, 'Sim, guardar', 'Não guardar'))) return;
+  const lista = (G.raq_arquivos_pacientes || {})[d.pid] || [];
+  let nome = d.tipo + d.sufixo, n = 2;
+  while (lista.some((a) => a.nome === nome)) nome = `${d.tipo}${d.sufixo}-${n++}`;
+  let bin = ''; const u = new Uint8Array(d.bytes); for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode.apply(null, u.subarray(i, i + 32768));
+  const dados = 'data:application/pdf;base64,' + btoa(bin);
+  try {
+    const id = 'arq_' + Date.now();
+    await A.gravarTexto(chave, `anexo_${id}_dados`, dados);
+    estado.anexosPendentes = (estado.anexosPendentes || []).concat([{ id, campo: 'dados' }]);
+    await salvarRegistro('raq_arquivos_pacientes|' + id, { id, nome, tipo: 'application/pdf', nomeOriginal: nome + '.pdf',
+      dataUpload: new Date().toISOString(), tamanho: u.length, dados: N.MARCA_ANEXO, origem: 'documento-avulso', [N.CAMPO_PID]: d.pid });
+    d.guardado = true;
+    if (botao) { botao.disabled = true; botao.textContent = 'Cópia guardada'; }
+    avisar('Cópia guardada em Arquivos anexados: ' + nome);
+  } catch (e) { avisar('Não foi possível guardar a cópia em Arquivos anexados.'); }
+}
+
 // Aparência dos documentos avulsos (CSS + fundos, logo e assinatura): o notebook manda criptografado; o celular
 // guarda (também criptografado) e só baixa de novo quando o notebook mandar uma versão nova.
 let _recDocs = null;
@@ -1926,14 +2044,14 @@ function carregarPdfjs() {
   });
   return _pdfjs;
 }
-async function verPdf(blob, titulo) {
+async function verPdf(blob, titulo, botoesExtras = '') {
   const lib = await carregarPdfjs();
   const pdf = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
   const v = document.createElement('div'); v.className = 'veu veu-cheio';
   v.innerHTML = `<div class="folha folha-cheia folha-doc"><h2>${esc(titulo)}</h2>
     <div class="zoom-doc"><span class="pdf-paginas">${pdf.numPages} ${pdf.numPages === 1 ? 'página' : 'páginas'}</span><button type="button" aria-label="Diminuir" onclick="zoomImgBotao(-1)">−</button><span id="zoom-img-txt">100%</span><button type="button" aria-label="Aumentar" onclick="zoomImgBotao(1)">+</button></div>
     <div class="visor-doc visor-pdf" id="visor-img"><div class="paginas-pdf" id="img-ampliada"></div></div>
-    <button class="btn claro" style="margin-top:12px" onclick="this.closest('.veu').remove()">Fechar</button></div>`;
+    ${botoesExtras}<button class="btn claro" style="margin-top:12px" onclick="this.closest('.veu').remove()">Fechar</button></div>`;
   document.body.appendChild(v);
   const visor = v.querySelector('#visor-img'), caixa = v.querySelector('#img-ampliada');
   const largura = visor.clientWidth - 16;
@@ -2489,7 +2607,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.7</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.8</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;

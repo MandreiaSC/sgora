@@ -112,5 +112,7 @@
     },
   };
 
-  window.SgoDrive = { modoTeste, temPasse, entrar, esquecer, transporte: modoTeste ? transporteTeste : transporteDrive };
+  // carrega o Google antes do toque (na tela de entrar), para a janela do Google poder abrir já no toque em "Entrar"
+  function preparar() { return modoTeste ? Promise.resolve() : carregarGoogle(); }
+  window.SgoDrive = { modoTeste, temPasse, entrar, esquecer, preparar, transporte: modoTeste ? transporteTeste : transporteDrive };
 })();
