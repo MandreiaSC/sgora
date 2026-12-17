@@ -551,7 +551,7 @@ async function configurarCodigo() {
 const TENTATIVAS = 'sgora_tentativas';
 TELAS.entrar = (erro) => {
   const temBio = Object.keys(lerBio()).length > 0;
-  if (!D.temPasse() && D.preparar) D.preparar().catch(() => { /* sem internet: entra assim mesmo */ });
+  if (D.preparar) D.preparar().catch(() => { /* sem internet: entra assim mesmo */ });   // Google carregado antes de qualquer toque
   let ultimo = ''; try { ultimo = localStorage.getItem(ULTIMO_LOGIN) || ''; } catch (e) { /* nada */ }
   app.innerHTML = `<div class="tela-entrada"><img src="maos.png" alt=""><p class="marca">SGO_RA</p>
     <form class="quadro-entrada" onsubmit="event.preventDefault(); entrarNoSistema()">
@@ -1554,7 +1554,13 @@ async function salvarExameCel(id) {
   formularioAlterado = false;
   avisar('Exame físico salvo com sucesso.');
   pilha.pop();
-  if (_sequenciaNovo === id) { _sequenciaNovo = null; ir('formConsulta', null, id, null); return; }
+  if (_sequenciaNovo === id) {
+    // paciente novo (ou nova fase): primeiro pergunta; o financeiro só é perguntado depois de salvar a consulta (pedido da Marcia)
+    _sequenciaNovo = null;
+    desenhar();
+    if (await perguntar('Deseja registrar a consulta?', 'Sim', 'Não')) ir('formConsulta', null, id, null);
+    return;
+  }
   desenhar();
 }
 
@@ -2083,9 +2089,12 @@ async function abrirArquivo(pid, aid) {
   const tipo = tipoArquivo(a);
   const campo = tipo === 'documento' ? 'htmlDoc' : 'dados';
   let conteudo = a[campo] && a[campo] !== '@cofre' ? a[campo] : null;
+  // vai precisar do Google Drive? então pede a entrada JÁ, ainda dentro do toque (o iPhone bloqueia a janela depois)
+  const local = !!conteudo || (estado.anexosPendentes || []).some((x) => x.id === a.id);
+  const entrada = !local && !D.temPasse() ? D.entrar() : null;
   if (!conteudo) conteudo = await A.lerTexto(chave, `anexo_${a.id}_${campo}`).catch(() => null);   // anexado neste celular, ainda não enviado
   if (!conteudo) {
-    if (!D.temPasse()) { try { await D.entrar(); } catch (e) { if (e.message !== 'CANCELADO') avisar(e.message); return; } }
+    if (!D.temPasse()) { try { await (entrada || D.entrar()); } catch (e) { if (e.message !== 'CANCELADO') avisar(e.message); return; } }
     avisar('Abrindo o arquivo...');
     try { conteudo = await N.lerAnexo(chave, D.transporte, a.id, campo); }
     catch (e) { avisar(e.code === 'SEM_INTERNET' ? 'Sem internet. Para abrir o arquivo, conecte-se à internet.' : 'Não foi possível abrir o arquivo.'); return; }
@@ -2607,7 +2616,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.8</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.9</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;

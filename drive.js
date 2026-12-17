@@ -26,10 +26,14 @@
       document.head.appendChild(s);
     });
   }
-  // precisa ser chamado a partir de um toque (o Google abre a janela de entrar)
-  async function entrar() {
-    if (modoTeste) return { email: 'teste.sinc@exemplo.com' };
-    await carregarGoogle();
+  // precisa ser chamado a partir de um toque (o Google abre a janela de entrar). Com o Google já carregado, a janela é
+  // pedida na hora, sem esperar nada antes: o iPhone bloqueia a janela se o toque "esfriar".
+  function entrar() {
+    if (modoTeste) return Promise.resolve({ email: 'teste.sinc@exemplo.com' });
+    if (window.google && google.accounts && google.accounts.oauth2) return pedirJanela();
+    return carregarGoogle().then(pedirJanela);
+  }
+  function pedirJanela() {
     return new Promise((ok, erro) => {
       esperando = { ok, erro };
       if (!clienteToken) {

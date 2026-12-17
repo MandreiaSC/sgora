@@ -41,7 +41,7 @@
 
   const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
   // como o dataExtensoOpcional do notebook: sem data, vale a de hoje
-  const extenso = (iso) => { let d; if (iso) { const [a, m, dd] = iso.split('-').map(Number); d = new Date(a, m - 1, dd); } else d = new Date(); return `${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`; };
+  const extenso = (iso) => { let d; if (iso) { const [a, m, dd] = iso.split('-').map(Number); d = new Date(a, m - 1, dd); } else d = new Date(); return `${String(d.getDate()).padStart(2, '0')} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`; };
   const br = (iso) => { if (!iso) return ''; const [a, m, d] = iso.split('-'); return `${d}/${m}/${a}`; };
   const bytesDe = (dataUrl) => { const b = atob(String(dataUrl).split(',')[1] || ''); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
 
