@@ -81,7 +81,9 @@
     };
     const escrever = (t, x, base, f = times, tam = TAM) => pg.drawText(t, { x, y: H - base, size: tam, font: f, color: preto });
     const centro = (t, base, f = times, tam = TAM) => escrever(t, (W - f.widthOfTextAtSize(t, tam)) / 2, base, f, tam);
-    const garantir = (altura) => { if (y + altura > LIMITE) novaPagina(175); };
+    let virarPagina = () => novaPagina(175);
+    let limite = LIMITE;
+    const garantir = (altura) => { if (y + altura > limite) virarPagina(); };
     const corpo = (texto) => {
       for (const l of quebrar(limpar(times, texto), times, TAM, LARG)) {
         garantir(ENTRE);
@@ -94,10 +96,10 @@
         y += ENTRE;
       }
     };
-    const assinatura = () => {
-      const aL = 112.5, aA = aL * 146 / 340;
-      garantir(33 + 18 + aA + 44);
-      y += 33;
+    const aL = 112.5, aA = aL * 146 / 340;
+    const assinatura = (espaco = 33) => {
+      garantir(espaco + 18 + aA + 44);   // data e assinatura sempre juntas
+      y += espaco;
       centro(limpar(times, 'Rio de Janeiro, ' + extenso(d.dataDoc)), y + 12); y += 18;
       pg.drawImage(assin, { x: (W - aL) / 2, y: H - (y + aA), width: aL, height: aA }); y += aA;
       centro('Dra. Raquel Abrantes Quintella', y + 12, timesB); y += 14;
@@ -133,6 +135,77 @@
       corpo(d.texto);
     }
     assinatura();
+
+    // ---------- páginas de fotos (só no encaminhamento e só se houver fotos) — igual ao Documentos RA ----------
+    const secoes = tipo === 'encaminhamento'
+      ? [['REGISTRO INICIAL', d.fotos && d.fotos.antes], ['REGISTRO ATUAL', d.fotos && d.fotos.depois]].filter(([, s]) => s && s.fotos && s.fotos.length)
+      : [];
+    if (secoes.length) {
+      for (const [, s] of secoes) for (const f of s.fotos) f.img = await pdf.embedJpg(f.bytes);
+      const folhas = pdf.getPages();
+      const Y_NOME = 190, TOPO = 202, GAP = 16, LCOL = (LARG - GAP) / 2, LUNICA = 300;
+      limite = LIMITE - 32;              // nas folhas de fotos, a assinatura fica mais longe do rodapé
+      const ABAIXO = 14 + 12, CAB = 14 + 24, ASSIN = 24 + 18 + aA + 44;
+      const linhasTexto = (t) => (t ? quebrar(limpar(times, t), times, TAM, LARG).length : 0);
+      const linhasFotos = (s) => Math.ceil(s.fotos.length / 2);
+      const fixo = secoes.reduce((t, [, s]) => t + CAB + linhasTexto(s.comentario) * ENTRE + 6 + linhasFotos(s) * ABAIXO, 0) + ASSIN;
+      const nLinhas = secoes.reduce((t, [, s]) => t + linhasFotos(s), 0);
+      const ultimaSecao = secoes.length - 1;
+      const ensaiar = (h) => {
+        let usadas = 1, yy = TOPO;
+        const caber = (alt) => { if (yy + alt > limite) { usadas++; yy = TOPO; } };
+        secoes.forEach(([, s], n) => {
+          caber(CAB + Math.min(linhasTexto(s.comentario), 2) * ENTRE + 6 + h + ABAIXO + (n === ultimaSecao && s.fotos.length <= 2 ? ASSIN : 0)); yy += CAB;
+          for (let k = 0; k < linhasTexto(s.comentario); k++) { caber(ENTRE); yy += ENTRE; }
+          yy += 6;
+          const nl = linhasFotos(s);
+          for (let i = 0; i < nl; i++) { caber(h + ABAIXO + (n === ultimaSecao && i === nl - 1 ? ASSIN : 0)); yy += h + ABAIXO; }
+        });
+        return usadas;
+      };
+      let hFoto = (limite - TOPO - fixo) / nLinhas;
+      if (hFoto >= 100) hFoto = Math.min(hFoto, 210);
+      else {
+        let melhor = 160, menos = ensaiar(160);
+        for (let h = 155; h >= 100; h -= 5) { const f = ensaiar(h); if (f < menos) { menos = f; melhor = h; } }
+        hFoto = melhor;
+      }
+      virarPagina = () => {
+        novaPagina(TOPO); folhas.push(pg);
+        escrever('Nome:', 41, Y_NOME, timesB);
+        escrever(limpar(times, d.nome), 41 + timesB.widthOfTextAtSize('Nome: ', TAM), Y_NOME);
+      };
+      virarPagina();
+      const moldura = (f, x, topo, w, h) => {
+        const pad = 4, e = Math.min((w - 2 * pad) / f.img.width, (h - 2 * pad) / f.img.height);
+        const iw = f.img.width * e, ih = f.img.height * e;
+        const fw = iw + 2 * pad, fh = ih + 2 * pad, fx = x + (w - fw) / 2, base = H - (topo + h);
+        pg.drawRectangle({ x: fx, y: base, width: fw, height: fh, color: rgb(0.70, 0.78, 0.76) });
+        pg.drawRectangle({ x: fx + 0.6, y: base + 0.6, width: fw - 1.2, height: fh - 1.2, color: rgb(1, 1, 1) });
+        pg.drawImage(f.img, { x: fx + pad, y: base + pad, width: iw, height: ih });
+        if (f.data) { const t = limpar(times, f.data); escrever(t, x + (w - times.widthOfTextAtSize(t, 10)) / 2, topo + h + 12, times, 10); }
+      };
+      for (const [n, [titulo, s]] of secoes.entries()) {
+        garantir(CAB + Math.min(linhasTexto(s.comentario), 2) * ENTRE + 6 + hFoto + ABAIXO + (n === ultimaSecao && s.fotos.length <= 2 ? ASSIN : 0));
+        y += 14; centro(titulo, y + 10, timesB); y += 24;
+        if (s.comentario) corpo(s.comentario);
+        y += 6;
+        for (let i = 0; i < s.fotos.length; i += 2) {
+          const par = s.fotos.slice(i, i + 2);
+          const ultima = n === ultimaSecao && i + 2 >= s.fotos.length;
+          garantir(hFoto + ABAIXO + (ultima ? ASSIN : 0));
+          if (par.length === 1) { const w = s.fotos.length === 1 ? LUNICA : LCOL; moldura(par[0], (W - w) / 2, y, w, hFoto); }
+          else par.forEach((f, j) => moldura(f, X + j * (LCOL + GAP), y, LCOL, hFoto));
+          y += hFoto + ABAIXO;
+        }
+      }
+      assinatura(24);
+      const total = folhas.length;
+      folhas.forEach((folha, i) => {
+        const t = `Página ${i + 1} de ${total}`;
+        folha.drawText(t, { x: X + LARG - times.widthOfTextAtSize(t, 9), y: H - 781, size: 9, font: times, color: preto });
+      });
+    }
     return pdf.save({ useObjectStreams: false });
   }
 

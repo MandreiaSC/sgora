@@ -311,6 +311,33 @@
   .visor-pdf{padding:8px; scrollbar-gutter:stable;}
   .paginas-pdf{margin:0 auto;}
   .paginas-pdf canvas{display:block; width:100%; height:auto; background:#fff; margin:0 0 8px; box-shadow:0 2px 10px rgba(0,0,0,.3);}
+  .paginas-pdf canvas:last-child{margin-bottom:0;}
+  /* fotos do registro inicial e atual (Encaminhamento) — como no Documentos RA */
+  .bloco-fotos-doc{margin-top:14px; padding-top:12px; border-top:1px solid var(--borda);}
+  .bfd-t{font-size:15px; font-weight:600; color:var(--verde);}
+  .bfd-dica{font-size:12.5px; color:var(--texto-sec); margin:2px 0 6px;}
+  .sec-fotos-doc{border:1px solid var(--borda); border-radius:10px; padding:8px 10px 10px; margin-top:10px; background:#fff;}
+  .sfd-t{display:flex; justify-content:space-between; align-items:baseline; font-size:14px; font-weight:600; color:var(--verde); margin-bottom:4px;}
+  .sfd-t small{font-weight:400; color:var(--texto-sec); font-size:12.5px;}
+  .mini-fotos{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; margin-top:8px;}
+  .mini-foto{position:relative; min-width:0;}
+  .mini-foto img{width:100%; aspect-ratio:4/3; object-fit:contain; background:#e9efee; border-radius:8px; display:block;}
+  .mini-foto .tirar{position:absolute; top:5px; right:5px; width:28px; height:28px; border-radius:50%; border:none; background:rgba(0,0,0,.55); color:#fff; font-size:18px; line-height:28px; padding:0;}
+  .mini-foto input{margin-top:5px; height:38px; width:100%; min-width:0; box-sizing:border-box; text-align:center; font-size:14px;}
+  .mais-foto{aspect-ratio:4/3; border:2px dashed #9cc9c0; border-radius:8px; background:#f4faf8; overflow:hidden;}
+  .mais-foto button{font-family:inherit; border:none; background:none; color:#0f4c46; padding:0; margin:0; width:100%; cursor:pointer;}
+  .mf-botao{height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:13.5px;}
+  .mf-botao .sinal{font-size:36px; line-height:1; font-weight:300; color:#2f9e8f;}
+  .mf-opcoes{display:none; height:100%; flex-direction:column;}
+  .mf-opcoes button{flex:1; display:flex; align-items:center; justify-content:center; gap:8px; font-size:13.5px;}
+  .mf-opcoes button + button{border-top:1px solid #cdeae3;}
+  .mais-foto.escolher .mf-botao{display:none;}
+  .mais-foto.escolher .mf-opcoes{display:flex;}
+  .lista-ficha-fotos{max-height:50vh; overflow:auto;}
+  .item-ficha-foto{display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid var(--borda); font-size:15px;}
+  .item-ficha-foto input{width:22px; height:22px; flex:none;}
+  .item-ficha-foto small{display:block; color:var(--texto-sec); font-size:12.5px;}
+  .visor-doc.visor-justo{flex:0 1 auto;}   /* o quadro fica do tamanho da folha (sem sobra cinza); com zoom, cresce até o espaço da tela */
   .pdf-paginas{margin-right:auto; font-size:14px; color:var(--texto-sec);}
   .visor-img{scrollbar-gutter:stable;}
   .visor-img .caixa-img{min-width:100%; min-height:100%; display:flex; align-items:center; justify-content:center;}
@@ -995,7 +1022,7 @@ async function comecarFase(id) {
   await salvarRegistro('raq_pacientes|' + id, { ...p, fases: fs });
   faseFicha[id] = numero;
   desenhar();
-  _sequenciaNovo = id; ir('formAnamnese', id);
+  _sequenciaNovo = id; ir('formAnamnese', id, true);
 }
 async function restaurarPaciente(id) {
   const p = pacienteDe(id); if (!p) return;
@@ -1175,7 +1202,7 @@ async function salvarPaciente(id) {
   if (!id) await vincularAvulsoAoPacienteNovo(dados.id);
   avisar('Paciente salvo com sucesso.');
   if (id) { pilha.pop(); desenhar(); }
-  else { pilha.pop(); ir('ficha', dados.id); _sequenciaNovo = dados.id; ir('formAnamnese', dados.id); }   // paciente novo: Anamnese → Exame → Consultas
+  else { pilha.pop(); ir('ficha', dados.id); _sequenciaNovo = dados.id; ir('formAnamnese', dados.id, true); }   // paciente novo: Anamnese → Exame → Consultas
 }
 // ---------- Anamnese (consulta) — mesmos campos, ordem e rótulos do notebook (form-anamnese) ----------
 const vazio = (v) => v == null || String(v).trim() === '';
@@ -1326,13 +1353,13 @@ function campoSe(depende, html) { return `<div data-se="${depende}" class="campo
 const cartaoGrupo = (titulo, html) => `<div class="cartao sec-form"><p class="sf-t">${esc(titulo)}</p><div class="form-cartao">${html}</div></div>`;
 let _sequenciaNovo = null;   // paciente novo (ou nova fase): cadastro → Anamnese → Exame físico → Consultas
 
-TELAS.formAnamnese = (id) => {
+TELAS.formAnamnese = (id, seq) => {
   const p = pacientes().find((x) => x.id === id); if (!p) { voltar(); return; }
   const n = faseFicha[id] || faseAtual(p);
   const a = anamneseDaFase(id, n);
   formularioAlterado = false;
   app.innerHTML = `${topo('Anamnese' + (fases(p).length > 1 ? ' — Fase ' + n : ''))}${faixaDoPaciente(id)}
-    <form class="conteudo" ${formularioVigiado('form-an', `salvarAnamneseCel('${esc(id)}')`)}>
+    <form class="conteudo" ${formularioVigiado('form-an', `salvarAnamneseCel('${esc(id)}', ${seq ? 'true' : 'false'})`)}>
       ${cartaoGrupo('Queixas e história', `
         ${campoTexto('Queixa principal', 'queixaPrincipal', a.queixaPrincipal, 3)}
         ${campoTexto('Queixa secundária', 'queixaSecundaria', a.queixaSecundaria, 3)}
@@ -1364,7 +1391,7 @@ TELAS.formAnamnese = (id) => {
     </form>`;
   mostrarSe(document.getElementById('form-an'));
 };
-async function salvarAnamneseCel(id) {
+async function salvarAnamneseCel(id, seq) {
   const f = document.getElementById('form-an');
   const p = pacientes().find((x) => x.id === id);
   const n = faseFicha[id] || faseAtual(p);
@@ -1388,13 +1415,13 @@ async function salvarAnamneseCel(id) {
   formularioAlterado = false;
   avisar('Anamnese salva com sucesso.');
   pilha.pop();
-  if (_sequenciaNovo === id) { ir('formExame', id); return; }
+  if (seq || _sequenciaNovo === id) { ir('formExame', id, true); return; }   // paciente novo / nova fase: segue para o Exame
   desenhar();
 }
 
 // ---------- Exame físico ----------
 let _exEd = null;   // exame em edição: tabelas, marcações e desfazer
-TELAS.formExame = (id) => {
+TELAS.formExame = (id, seq) => {
   const p = pacientes().find((x) => x.id === id); if (!p) { voltar(); return; }
   const n = faseFicha[id] || faseAtual(p);
   const e = G.raq_exame[chaveFase(id, n)] || {};
@@ -1404,7 +1431,7 @@ TELAS.formExame = (id) => {
     desfazerCadeia: [], desfazerDesenho: [], desenho: e.desenhoLivre || '' };
   const tx = (rotulo, nome, linhas = 3) => campoTexto(rotulo, nome, e[nome], linhas);
   app.innerHTML = `${topo('Exame físico' + (fases(p).length > 1 ? ' — Fase ' + n : ''))}${faixaDoPaciente(id)}
-    <form class="conteudo" ${formularioVigiado('form-ex', `salvarExameCel('${esc(id)}')`)}>
+    <form class="conteudo" ${formularioVigiado('form-ex', `salvarExameCel('${esc(id)}', ${seq ? 'true' : 'false'})`)}>
       ${cartaoGrupo('Inspeção estática', tx('Vista anterior', 'vistaAnterior', 2) + tx('Vista lateral', 'vistaLateral', 2) + tx('Vista posterior', 'vistaPosterior', 2))}
       ${cartaoGrupo('Inspeção dinâmica', tx('Inspeção dinâmica', 'inspecaoDinamica') + '<p class="obs" style="margin:0">Obs.: definir padrões de dor no teste de mobilidade global.</p>')}
       ${cartaoGrupo('Palpação e testes', tx('Palpação estática', 'palpacaoEstatica') + tx('Palpação dinâmica e testes osteopáticos', 'palpacaoDinamica') + tx('Testes ortopédicos', 'testesOrtopedicos') + tx('Exames complementares', 'examesComplementares'))}
@@ -1538,7 +1565,7 @@ function limparDesenhoCel() {
   _exEd.desfazerDesenho.push(ctx.getImageData(0, 0, c.width, c.height)); document.getElementById('btn-desfazer-desenho').disabled = false;
   ctx.clearRect(0, 0, c.width, c.height); _exEd.desenhou = true; formularioAlterado = true;
 }
-async function salvarExameCel(id) {
+async function salvarExameCel(id, seq) {
   const f = document.getElementById('form-ex');
   const t = (k) => f[k].value.trim();
   const anterior = G.raq_exame[chaveFase(id, _exEd.n)] || {};
@@ -1554,7 +1581,7 @@ async function salvarExameCel(id) {
   formularioAlterado = false;
   avisar('Exame físico salvo com sucesso.');
   pilha.pop();
-  if (_sequenciaNovo === id) {
+  if (seq || _sequenciaNovo === id) {
     // paciente novo (ou nova fase): primeiro pergunta; o financeiro só é perguntado depois de salvar a consulta (pedido da Marcia)
     _sequenciaNovo = null;
     desenhar();
@@ -1841,6 +1868,109 @@ const DOCS_FICHA = [
   { tipo: 'receituario', titulo: 'Receituário livre', botao: 'Gerar receituário' },
 ];
 const rascunhoDocs = {};   // o que foi digitado continua lá se a tela for redesenhada (só na memória)
+
+// ---------- Fotos do registro inicial e atual (Encaminhamento) — igual ao Documentos RA ----------
+// Só na memória (nada é guardado até gerar o documento). Fotografar, Galeria ou "Da ficha" (fotos já em Arquivos anexados).
+const MAX_FOTOS_DOC = 12;
+const fotosDoc = {};   // pid → { antes: [{bytes, url, data}], depois: [...] }
+const fotosDe = (pid) => (fotosDoc[pid] = fotosDoc[pid] || { antes: [], depois: [] });
+function imagensDaFicha(pid) { return ((G.raq_arquivos_pacientes || {})[pid] || []).filter((a) => tipoArquivo(a) === 'imagem'); }
+function blocoFotosDoc(pid) {
+  const secao = (k, rotulo) => `<div class="sec-fotos-doc"><div class="sfd-t">${rotulo}<small id="cont-fd-${k}"></small></div>
+      ${campoTexto('Comentários', k === 'antes' ? 'comAntes' : 'comDepois', campoDocs(pid, 'encaminhamento', k === 'antes' ? 'comAntes' : 'comDepois') || '', 2).replace('<textarea', '<textarea maxlength="300"')}
+      <div class="mini-fotos" id="mini-fd-${k}"></div>
+      <input type="file" id="cam-fd-${k}" accept="image/*" capture="environment" hidden onchange="adicionarFotosDoc('${esc(pid)}','${k}',this)">
+      <input type="file" id="gal-fd-${k}" accept="image/*" multiple hidden onchange="adicionarFotosDoc('${esc(pid)}','${k}',this)"></div>`;
+  return `<div class="bloco-fotos-doc"><div class="bfd-t">Fotos do registro inicial e atual</div>
+    <div class="bfd-dica">Opcional. Sem fotos, o documento termina na primeira página.</div>
+    ${secao('antes', 'Registro inicial')}${secao('depois', 'Registro atual')}</div>`;
+}
+function quadroMaisDoc(pid, k) {
+  const daFicha = imagensDaFicha(pid).length ? `<button type="button" onclick="escolherFotoDoc('${esc(pid)}','ficha','${k}')">${ICONE_ARQ.imagem.replace(/stroke="#1d7a6d"/, 'stroke="currentColor"')}Da ficha</button>` : '';
+  return `<div class="mais-foto" id="mais-fd-${k}"><button type="button" class="mf-botao" onclick="this.parentNode.classList.add('escolher')"><span class="sinal">+</span>Adicionar foto</button>
+    <div class="mf-opcoes"><button type="button" onclick="escolherFotoDoc('${esc(pid)}','cam','${k}')">${ICONE_ARQ.camera}Fotografar</button>
+    <button type="button" onclick="escolherFotoDoc('${esc(pid)}','gal','${k}')">${ICONE_ARQ.galeria}Galeria</button>${daFicha}</div></div>`;
+}
+function escolherFotoDoc(pid, tipo, k) {
+  const m = document.getElementById('mais-fd-' + k); if (m) m.classList.remove('escolher');
+  if (tipo === 'ficha') { escolherDaFicha(pid, k); return; }
+  document.getElementById(tipo + '-fd-' + k).click();
+}
+// reduz no aparelho (1400 pontos, JPEG 0,85 — igual ao Documentos RA)
+async function fotoParaDoc(src) {
+  const img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = erro; i.src = src; });
+  const e = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+  const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * e); cv.height = Math.round(img.naturalHeight * e);
+  const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(img, 0, 0, cv.width, cv.height);
+  const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.85));
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), url: URL.createObjectURL(blob), data: '' };
+}
+async function adicionarFotosDoc(pid, k, entrada) {
+  const arquivos = [...entrada.files]; entrada.value = '';
+  const lista = fotosDe(pid)[k];
+  for (const a of arquivos) {
+    if (lista.length >= MAX_FOTOS_DOC) { avisar(`Cada parte aceita até ${MAX_FOTOS_DOC} fotos.`); break; }
+    const origem = URL.createObjectURL(a);
+    try { lista.push(await fotoParaDoc(origem)); } catch (e) { avisar('Não foi possível abrir uma das imagens.'); }
+    finally { URL.revokeObjectURL(origem); }
+    desenharFotosDoc(pid, k);
+  }
+}
+// "Da ficha": escolhe fotos já guardadas em Arquivos anexados (a original continua lá)
+function escolherDaFicha(pid, k) {
+  const imgs = imagensDaFicha(pid).slice().sort((a, b) => String(b.dataUpload || '').localeCompare(String(a.dataUpload || '')));
+  const v = document.createElement('div'); v.className = 'veu';
+  v.innerHTML = `<div class="folha"><h2>Fotos da ficha</h2><p class="obs" style="margin:0 0 10px">Toque nas fotos que vão para o documento.</p>
+    <div class="lista-ficha-fotos">${imgs.map((a) => `<label class="item-ficha-foto"><input type="checkbox" value="${esc(a.id)}"><span>${esc(a.nome || a.nomeOriginal || 'Foto')}<small>${esc(a.dataUpload ? dataBR(String(a.dataUpload).slice(0, 10)) : '')}</small></span></label>`).join('')}</div>
+    <button class="btn" data-r="1" style="margin-top:14px">Usar as fotos marcadas</button><button class="btn claro" style="margin-top:10px" data-r="0">Cancelar</button></div>`;
+  document.body.appendChild(v);
+  v.addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-r]'); if (!b) return;
+    const ids = [...v.querySelectorAll('input:checked')].map((c) => c.value);
+    v.remove();
+    if (b.dataset.r !== '1' || !ids.length) return;
+    // vai precisar do Google? pede já, dentro do toque (o iPhone bloqueia a janela depois)
+    const precisa = ids.some((id) => { const a = imgs.find((x) => x.id === id); return !(a.dados && a.dados !== '@cofre') && !(estado.anexosPendentes || []).some((x) => x.id === id); });
+    const login = precisa && !D.temPasse() ? D.entrar() : null;
+    const lista = fotosDe(pid)[k];
+    avisar('Trazendo as fotos...');
+    for (const id of ids) {
+      if (lista.length >= MAX_FOTOS_DOC) { avisar(`Cada parte aceita até ${MAX_FOTOS_DOC} fotos.`); break; }
+      const a = imgs.find((x) => x.id === id);
+      let conteudo = a.dados && a.dados !== '@cofre' ? a.dados : await A.lerTexto(chave, `anexo_${a.id}_dados`).catch(() => null);
+      if (!conteudo) {
+        if (!D.temPasse()) { try { await (login || D.entrar()); } catch (er) { if (er.message !== 'CANCELADO') avisar(er.message); return; } }
+        try { conteudo = await N.lerAnexo(chave, D.transporte, a.id, 'dados'); }
+        catch (er) { avisar(er.code === 'SEM_INTERNET' ? 'Sem internet. Para usar as fotos da ficha, conecte-se à internet.' : 'Não foi possível trazer a foto.'); return; }
+      }
+      if (!conteudo) { avisar('A foto ainda não chegou ao Google Drive. Tente mais tarde.'); continue; }
+      try { lista.push(await fotoParaDoc(conteudo)); } catch (er) { avisar('Não foi possível abrir uma das imagens.'); }
+      desenharFotosDoc(pid, k);
+    }
+  });
+}
+function desenharFotosDoc(pid, k) {
+  const caixa = document.getElementById('mini-fd-' + k); if (!caixa) return;
+  const lista = fotosDe(pid)[k];
+  caixa.replaceChildren();
+  lista.forEach((f, i) => {
+    const el = document.createElement('div'); el.className = 'mini-foto';
+    el.innerHTML = '<img alt=""><button type="button" class="tirar" aria-label="Tirar a foto">×</button>' +
+      '<input inputmode="numeric" placeholder="Data (opcional)" maxlength="10" autocomplete="off" aria-label="Data da foto">';
+    el.querySelector('img').src = f.url;
+    const data = el.querySelector('input'); data.value = f.data;
+    data.addEventListener('input', (e) => { e.stopPropagation(); e.target.value = MASCARAS.data(e.target.value); f.data = e.target.value; });
+    el.querySelector('.tirar').onclick = () => { URL.revokeObjectURL(f.url); lista.splice(i, 1); desenharFotosDoc(pid, k); };
+    caixa.appendChild(el);
+  });
+  if (lista.length < MAX_FOTOS_DOC) caixa.insertAdjacentHTML('beforeend', quadroMaisDoc(pid, k));
+  const c = document.getElementById('cont-fd-' + k); if (c) c.textContent = lista.length ? (lista.length === 1 ? '1 foto' : lista.length + ' fotos') : '';
+}
+function dataFotoValida(t) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t); if (!m) return false;
+  const dt = new Date(+m[3], +m[2] - 1, +m[1]);
+  return dt.getFullYear() === +m[3] && dt.getMonth() === +m[2] - 1 && dt.getDate() === +m[1];
+}
 let docAberto = null;
 function campoDocs(pid, tipo, nome) { const r = (rascunhoDocs[pid] || {})[tipo] || {}; return r[nome]; }
 function guardarRascunhoDoc(pid, tipo, form) {
@@ -1856,7 +1986,7 @@ TELAS.documentos = (id) => {
   const p = pacientes().find((x) => x.id === id) || {};
   const v = (tipo, nome, padrao = '') => { const x = campoDocs(id, tipo, nome); return x === undefined ? padrao : x; };
   const corpoDoc = (tipo) => {
-    if (tipo === 'encaminhamento') return `${campoTexto('Evolução', 'evolucao', v(tipo, 'evolucao'))}${campoTexto('Encaminhamento', 'encaminhamento', v(tipo, 'encaminhamento'))}`;
+    if (tipo === 'encaminhamento') return `${campoTexto('Evolução', 'evolucao', v(tipo, 'evolucao'))}${campoTexto('Encaminhamento', 'encaminhamento', v(tipo, 'encaminhamento'))}${blocoFotosDoc(id)}`;
     if (tipo === 'atestado') return `<div class="dupla-campos">${campoForm('Data da consulta', 'data', v(tipo, 'data', brDeIso(hojeISO())), 'text', 'inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="18" autocomplete="off" onfocus="selecionarTudo(this)" oninput="this.value=MASCARAS.data(this.value)"')}
       ${campoForm('Dias de afastamento', 'dias', v(tipo, 'dias'), 'text', 'inputmode="numeric" maxlength="3" autocomplete="off" oninput="this.value=this.value.replace(/\\D/g,\'\')"')}</div>`;
     if (tipo === 'declaracao') return `${campoForm('Data', 'data', v(tipo, 'data', brDeIso(hojeISO())), 'text', 'inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="18" autocomplete="off" onfocus="selecionarTudo(this)" oninput="this.value=MASCARAS.data(this.value)"')}
@@ -1873,6 +2003,7 @@ TELAS.documentos = (id) => {
           <button class="btn" type="submit">${esc(d.botao)}</button>
         </form></details>`).join('')}
     </div>`;
+  desenharFotosDoc(id, 'antes'); desenharFotosDoc(id, 'depois');
 };
 let _docPronto = null;
 async function gerarDocumentoCel(pid, tipo) {
@@ -1888,6 +2019,15 @@ async function gerarDocumentoCel(pid, tipo) {
   const dados = { nome: p.nome || '', sexo: p.sexo || '', nascimento: p.nascimento || '', cpf: p.cpf || '', identidade: p.identidade || '',
     evolucao: val('evolucao'), encaminhamento: val('encaminhamento'), texto: val('texto'), dias: val('dias'),
     horaIni: val('horaIni'), horaFim: val('horaFim'), data: datas.data, dataDoc: datas.dataDoc };
+  if (tipo === 'encaminhamento') {
+    dados.fotos = {};
+    for (const [k, rot, campo] of [['antes', 'Registro inicial', 'comAntes'], ['depois', 'Registro atual', 'comDepois']]) {
+      const lista = fotosDe(pid)[k], comentario = val(campo);
+      if (comentario && !lista.length) { avisar(`Para usar os comentários de "${rot}", anexe pelo menos uma foto.`); f[campo].focus(); return; }
+      if (lista.some((x) => x.data && !dataFotoValida(x.data))) { avisar(`Confira a data das fotos de "${rot}" (dd/mm/aaaa).`); return; }
+      dados.fotos[k] = { comentario, fotos: lista.map((x) => ({ bytes: x.bytes, data: x.data })) };
+    }
+  }
   avisar('Montando o documento...');
   let bytes;
   try { bytes = await gerarDocumentoAvulsoPDF(tipo, dados, rec.imagens); }
@@ -2060,7 +2200,9 @@ async function verPdf(blob, titulo, botoesExtras = '') {
     ${botoesExtras}<button class="btn claro" style="margin-top:12px" onclick="this.closest('.veu').remove()">Fechar</button></div>`;
   document.body.appendChild(v);
   const visor = v.querySelector('#visor-img'), caixa = v.querySelector('#img-ampliada');
+  // sem sobra cinza (pedido da Marcia): a folha ocupa a largura e o quadro encolhe até a altura dela; o "Fechar" sobe junto
   const largura = visor.clientWidth - 16;
+  visor.classList.add('visor-justo');
   _zoomImg = { z: 1, visor, img: caixa, base: largura };
   aplicarZoomImg(1, 0, 0);
   // nitidez: desenha com o dobro de pontos da tela (o celular já tem ~3 pontos por pixel); limite de memória do iPhone
@@ -2454,22 +2596,31 @@ async function salvarConsultaCel(id, pid, financeiroDepois) {
   pilha.pop();
   if (financeiroDepois) { ir('formFinanceiro', financeiroDepois, null); return; }
   // consulta avulsa (sem agendamento): pergunta antes de criar o lançamento financeiro
-  if (!existente && !dados.agendamentoId && await perguntar('Deseja fazer o lançamento financeiro desta consulta?', 'Sim', 'Não')) {
-    ir('formFinanceiro', await criarLancamentoFinanceiro(pid, dados.data, null, dados.id), null); return;
+  // depois: "Deseja agendar a próxima consulta?" — logo após o Não, ou depois de salvar o lançamento (pedido da Marcia)
+  if (!existente && !dados.agendamentoId) {
+    if (await perguntar('Deseja fazer o lançamento financeiro desta consulta?', 'Sim', 'Não')) {
+      ir('formFinanceiro', await criarLancamentoFinanceiro(pid, dados.data, null, dados.id), null, true); return;
+    }
+    desenhar();
+    await perguntarProximaConsulta(pid);
+    return;
   }
   desenhar();
+}
+async function perguntarProximaConsulta(pid) {
+  if (pid && await perguntar('Deseja agendar a próxima consulta?', 'Sim', 'Não')) ir('formAgendamento', null, pid);
 }
 
 // ---------- Lançamento financeiro ----------
 const precisaNotaFiscal = (f) => (f.precisaNota || (f.notaFiscal === 'Sim' ? 'Sim' : 'Não')) === 'Sim';
-TELAS.formFinanceiro = (id, pidFixo) => {
+TELAS.formFinanceiro = (id, pidFixo, agendarDepois) => {
   const f = id ? G.raq_financeiro.find((x) => x.id === id) : { data: hojeISO(), pagamento: 'Não', notaFiscal: 'Não' };
   if (!f) { voltar(); return; }
   formularioAlterado = false;
   const fixo = id ? f.pacienteId : pidFixo;
   const precisa = id ? (precisaNotaFiscal(f) ? 'Sim' : 'Não') : 'Não';
   app.innerHTML = `${topo(id ? 'Financeiro de ' + dataBR(f.data) : 'Novo lançamento')}${faixaDoPaciente(fixo)}
-    <form class="conteudo" ${formularioVigiado('form-fin', `salvarFinanceiroCel(${id ? `'${esc(id)}'` : 'null'}, ${pidFixo ? `'${esc(pidFixo)}'` : 'null'})`)}>
+    <form class="conteudo" ${formularioVigiado('form-fin', `salvarFinanceiroCel(${id ? `'${esc(id)}'` : 'null'}, ${pidFixo ? `'${esc(pidFixo)}'` : 'null'}, ${agendarDepois ? 'true' : 'false'})`)}>
       <div class="cartao form-cartao">
         ${fixo ? '' : blocoPaciente(null, id ? !f.pacienteId : false, f.pacienteNomeAvulso, f.pacienteId)}
         ${meia(campoData('Data da consulta', 'data', f.data))}
@@ -2498,7 +2649,7 @@ function alternarNotaFin(f) {
   document.getElementById('grp-fin-solicitada').style.display = precisa ? '' : 'none';
   document.getElementById('grp-fin-emitida').style.display = emitida ? '' : 'none';
 }
-async function salvarFinanceiroCel(id, pidFixo) {
+async function salvarFinanceiroCel(id, pidFixo, agendarDepois) {
   const f = document.getElementById('form-fin');
   const existente = id ? G.raq_financeiro.find((x) => x.id === id) : null;
   const fixo = id ? existente.pacienteId : pidFixo;
@@ -2525,6 +2676,7 @@ async function salvarFinanceiroCel(id, pidFixo) {
   const recusouAgora = _cadastroAvulsoRecusado === dados.id; _cadastroAvulsoRecusado = null;
   if (pac.avulso && !dados.pacienteExcluido && !recusouAgora && await oferecerCadastroDoAvulso(pac.pacienteNomeAvulso, { financeiroId: dados.id, agendamentoId: dados.agendamentoId })) return;
   desenhar();
+  if (agendarDepois) await perguntarProximaConsulta(dados.pacienteId);   // veio da consulta: agora oferece a próxima
 }
 
 // ---------- Lembretes (como no notebook: adicionar, marcar feito, remover) ----------
@@ -2616,7 +2768,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.9</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.12</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
