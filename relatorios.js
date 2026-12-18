@@ -229,6 +229,14 @@ async function gerarRelatorio(qual, formato) {
   } catch (e) { avisar(e.message || 'Não foi possível montar o relatório.'); return; }
   const nome = nomeArquivoRelatorio(rel, formato === 'pdf' ? 'pdf' : 'xlsx');
   _arquivoPronto = new File([bytes], nome, { type: tipo });
+  // PDF: mostra o relatório (dois dedos ou − / + ampliam) com o botão Enviar embaixo
+  if (formato === 'pdf') {
+    try {
+      await verPdf(new Blob([bytes], { type: tipo }), rel.titulo || 'Relatório',
+        `<button class="btn" id="btn-enviar-relatorio" style="margin-top:12px" onclick="enviarArquivoPronto()">${ICONE_COMPARTILHAR}Enviar PDF</button>`);
+      return;
+    } catch (e) { /* leitor falhou: segue para a folha simples */ }
+  }
   abrirFolha(`<h2>Relatório pronto</h2><p style="margin:0 0 4px;color:var(--texto-sec);overflow-wrap:anywhere">${esc(nome)}</p>
     <p style="margin:0 0 14px;color:var(--texto-sec);font-size:14px">${rel.linhas.length} ${rel.linhas.length === 1 ? 'linha' : 'linhas'}</p>
     <button class="btn" id="btn-enviar-relatorio" onclick="enviarArquivoPronto()">${formato === 'pdf' ? 'Enviar PDF' : 'Enviar planilha'}</button>`);

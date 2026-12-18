@@ -968,6 +968,7 @@ TELAS.ficha = (id) => {
         ${bt(`ir('embreve','Exportar ficha')`, 'PDF', 'Exportar ficha', 'Na próxima versão')}
       </div>
       ${sit === 'ativo' ? `<div class="dupla acoes-ficha"><button class="btn medio" onclick="altaPaciente('${esc(id)}')">Alta fisioterapêutica</button><button class="btn claro" onclick="novaFase('${esc(id)}')">Nova fase de tratamento</button></div>` : ''}
+      ${sit !== 'excluido' && n >= 2 && n === nAtual && !anPreench && !exPreench && !cons.length ? `<button class="link-excluir" onclick="excluirFase('${esc(id)}', ${n})">${ICONE.lixo}Excluir a fase ${n}</button>` : ''}
       ${sit === 'alta' ? `<button class="btn" onclick="reativarPaciente('${esc(id)}')">Reativar paciente</button>` : ''}
       ${sit === 'excluido' ? `<button class="btn" onclick="restaurarPaciente('${esc(id)}')">Restaurar paciente</button>` : ''}
     </div>`;
@@ -1011,6 +1012,16 @@ async function novaFase(id) {
   const p = pacienteDe(id); if (!p || situacao(p) !== 'ativo') return;
   if (!(await perguntar(`Começar a fase ${faseAtual(p) + 1} de tratamento?\n\n${p.nome}`, 'Sim', 'Não'))) return;
   await comecarFase(id);
+}
+// fase criada por engano: só a última, e só enquanto está vazia (sem anamnese, exame nem consultas)
+async function excluirFase(id, n) {
+  const p = pacienteDe(id); if (!p || n < 2 || n !== faseAtual(p)) return;
+  if (!(await perguntar(`Excluir a fase ${n} de tratamento?\n\n${p.nome}\n\nEla ainda não tem anamnese, exame físico nem consultas.`, 'Excluir', 'Cancelar'))) return;
+  const fs = fases(p).filter((f) => f.numero !== n).map((f) => ({ ...f }));
+  await salvarRegistro('raq_pacientes|' + id, { ...p, fases: fs });
+  for (const g of ['raq_anamnese', 'raq_exame']) if (estado.registros.has(g + '|' + chaveFase(id, n))) await excluirRegistro(g + '|' + chaveFase(id, n));
+  faseFicha[id] = n - 1;
+  avisar(`Fase ${n} excluída.`); desenhar();
 }
 // cria a fase e segue como no paciente novo: Anamnese → Exame físico → Consultas
 async function comecarFase(id) {
@@ -1370,7 +1381,7 @@ TELAS.formAnamnese = (id, seq) => {
         ${meia(selectPares('Fumo', 'fumo', a.fumo || 'Não', SIM_NAO, 'onchange="mostrarSe(this.form)"'))}
         ${campoSe('fumo', meia(selectPares('Frequência', 'fumoFrequencia', a.fumoFrequencia || 'Mais de 10 ao dia', opcoes(['Mais de 10 ao dia', '1 a 5 ao dia', 'Ocasionalmente']))))}
         ${meia(selectPares('Atividade física', 'atividade', a.atividade || 'Não', SIM_NAO, 'onchange="mostrarSe(this.form)"'))}
-        ${campoSe('atividade', meia(campoForm('Qual(is)', 'atividadeQual', a.atividadeQual)) + campoForm('Quantas vezes por semana', 'atividadeVezes', a.atividadeVezes, 'text', 'inputmode="numeric"'))}`)}
+        ${campoSe('atividade', meia(campoForm('Qual(is)', 'atividadeQual', a.atividadeQual)) + campoForm('Quantas vezes por semana', 'atividadeVezes', a.atividadeVezes))}`)}
       ${cartaoGrupo('Tipo de alimentação', `
         ${meia(campoForm('Café da manhã', 'alimCafe', a.alimCafe))}${meia(campoForm('Almoço', 'alimAlmoco', a.alimAlmoco))}
         ${meia(campoForm('Jantar', 'alimJantar', a.alimJantar))}${meia(campoForm('Lanches', 'alimLanches', a.alimLanches))}`)}
@@ -1830,7 +1841,8 @@ TELAS.arquivos = (id) => {
           <span class="d">${esc([a.dataUpload ? new Date(a.dataUpload).toLocaleDateString('pt-BR') : '', tamanhoArquivo(a.tamanho)].filter(Boolean).join(' · '))}</span></button>
           ${selArq ? `<input type="checkbox" class="marca-arq" data-id="${esc(a.id)}" ${arqMarcados.has(a.id) ? 'checked' : ''} aria-label="Selecionar" onchange="marcarArq('${esc(a.id)}', this.checked)">`
             : `<button class="olho" aria-label="Visualizar" onclick="abrirArquivo('${esc(id)}','${esc(a.id)}')">${ICONE.olho}</button>`}</div>`).join('')}</div>
-        ${selArq ? `<button class="btn perigo" id="btn-excluir-arq" onclick="excluirArquivosCel('${esc(id)}')" ${arqMarcados.size ? '' : 'disabled'}>Excluir selecionados${arqMarcados.size ? ` (${arqMarcados.size})` : ''}</button>` : ''}`
+        ${selArq ? `<button class="btn" id="btn-compartilhar-arq" onclick="compartilharArquivosCel('${esc(id)}')" ${arqMarcados.size ? '' : 'disabled'}>${ICONE_COMPARTILHAR}Compartilhar selecionados${arqMarcados.size ? ` (${arqMarcados.size})` : ''}</button>
+          <button class="btn perigo" id="btn-excluir-arq" onclick="excluirArquivosCel('${esc(id)}')" ${arqMarcados.size ? '' : 'disabled'}>Excluir selecionados${arqMarcados.size ? ` (${arqMarcados.size})` : ''}</button>` : ''}`
         : '<p class="vazio">Nenhum arquivo enviado ainda.</p>'}
     </div>`;
 };
@@ -1843,6 +1855,8 @@ function marcarArq(aid, marcado) {
   const cx = document.querySelector(`.marca-arq[data-id="${aid}"]`); if (cx) cx.checked = marcado;
   const b = document.getElementById('btn-excluir-arq');
   if (b) { b.disabled = !arqMarcados.size; b.textContent = 'Excluir selecionados' + (arqMarcados.size ? ` (${arqMarcados.size})` : ''); }
+  const bc = document.getElementById('btn-compartilhar-arq');
+  if (bc) { bc.disabled = !arqMarcados.size; bc.innerHTML = ICONE_COMPARTILHAR + 'Compartilhar selecionados' + (arqMarcados.size ? ` (${arqMarcados.size})` : ''); }
 }
 async function excluirArquivosCel(pid) {
   const ids = [...arqMarcados]; if (!ids.length) return;
@@ -2100,13 +2114,13 @@ html,body{margin:0; padding:0; background:#6f7f7b; overflow:hidden;}
 // distribuição do texto) e encolhida para caber na largura; dois dedos ou − / + ampliam (até 4 vezes).
 const DOC_L = 830, DOC_FOLHA = 1123 + 14;   // largura da página (A4 + margem) e altura de cada folha
 let _zoomDoc = null;
-function verDocumento(html, titulo, folhas) {
+function verDocumento(html, titulo, folhas, botoesExtras = '') {
   const v = document.createElement('div'); v.className = 'veu veu-cheio';
   const altura = folhas * DOC_FOLHA + 14;
   v.innerHTML = `<div class="folha folha-cheia folha-doc"><h2>${esc(titulo)}</h2>
     <div class="zoom-doc"><button type="button" aria-label="Diminuir" onclick="zoomDocBotao(-1)">−</button><span id="zoom-doc-txt">100%</span><button type="button" aria-label="Aumentar" onclick="zoomDocBotao(1)">+</button></div>
     <div class="visor-doc" id="visor-doc"><div class="visor-escala" id="visor-escala"><iframe sandbox="" scrolling="no" style="width:${DOC_L}px;height:${altura}px" srcdoc="${esc(html)}"></iframe></div></div>
-    <button class="btn claro" style="margin-top:12px" onclick="this.closest('.veu').remove()">Fechar</button></div>`;
+    ${botoesExtras}<button class="btn claro" style="margin-top:12px" onclick="this.closest('.veu').remove()">Fechar</button></div>`;
   document.body.appendChild(v);
   const visor = v.querySelector('#visor-doc');
   const base = visor.clientWidth / DOC_L;   // 100% = folha inteira na largura da tela
@@ -2139,12 +2153,12 @@ function aplicarZoomDoc(z, cx, cy) {
 }
 // foto em tela inteira: cabe na largura; dois dedos ou − / + ampliam (até 5 vezes), rolando para os lados
 let _zoomImg = null;
-function verImagem(src, titulo) {
+function verImagem(src, titulo, botoesExtras = '') {
   const v = document.createElement('div'); v.className = 'veu veu-cheio';
   v.innerHTML = `<div class="folha folha-cheia folha-doc"><h2>${esc(titulo)}</h2>
     <div class="zoom-doc"><button type="button" aria-label="Diminuir" onclick="zoomImgBotao(-1)">−</button><span id="zoom-img-txt">100%</span><button type="button" aria-label="Aumentar" onclick="zoomImgBotao(1)">+</button></div>
     <div class="visor-doc visor-img" id="visor-img"><div class="caixa-img"><img id="img-ampliada" alt="" draggable="false"></div></div>
-    <button class="btn claro" style="margin-top:12px" onclick="this.closest('.veu').remove()">Fechar</button></div>`;
+    ${botoesExtras}<button class="btn claro" style="margin-top:12px" onclick="this.closest('.veu').remove()">Fechar</button></div>`;
   document.body.appendChild(v);
   const visor = v.querySelector('#visor-img'), img = v.querySelector('#img-ampliada');
   // 100% = a foto INTEIRA na tela (deitada ou em pé), centralizada
@@ -2226,6 +2240,58 @@ function dataUrlParaBlob(d) {
   const bin = m[2] ? atob(m[3]) : decodeURIComponent(m[3]); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   return new Blob([u], { type: m[1] || 'application/octet-stream' });
 }
+// ---------- compartilhar (WhatsApp, e-mail, Salvar em Arquivos...) — menu do próprio celular ----------
+const ICONE_COMPARTILHAR = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 13v7h14v-7"/></svg>';
+const BOTAO_COMPARTILHAR = `<button class="btn" id="btn-compartilhar" style="margin-top:12px" onclick="compartilharArquivos([_arqAberto])">${ICONE_COMPARTILHAR}Compartilhar</button>`;
+let _arqAberto = null, _arqsProntos = [];
+async function compartilharArquivos(lista) {
+  lista = (lista || []).filter(Boolean); if (!lista.length) return;
+  if (navigator.canShare && navigator.canShare({ files: lista })) {
+    try { await navigator.share({ files: lista, title: lista.length === 1 ? lista[0].name : lista.length + ' arquivos' }); } catch (e) { /* cancelou */ }
+    return;
+  }
+  for (const arq of lista) {   // sem o menu (computador): baixa
+    const url = URL.createObjectURL(arq); const l = document.createElement('a'); l.href = url; l.download = arq.name; document.body.appendChild(l); l.click(); l.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+}
+function nomeComExtensao(a, tipo) {
+  const orig = a.nomeOriginal || '', base = a.nome || orig || 'arquivo';
+  const ext = (/\.[a-z0-9]{2,5}$/i.exec(orig) || [])[0] || ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/heic': '.heic', 'image/webp': '.webp', 'application/pdf': '.pdf' })[tipo] || '';
+  return /\.[a-z0-9]{2,5}$/i.test(base) ? base : base + ext;
+}
+// vários de uma vez (Selecionar → Compartilhar selecionados): traz tudo primeiro; o toque em "Enviar" abre o menu
+async function compartilharArquivosCel(pid) {
+  const todos = (G.raq_arquivos_pacientes || {})[pid] || [];
+  const sel = todos.filter((a) => arqMarcados.has(a.id)); if (!sel.length) return;
+  const precisa = sel.some((a) => { const c = tipoArquivo(a) === 'documento' ? 'htmlDoc' : 'dados'; return !(a[c] && a[c] !== '@cofre') && !(estado.anexosPendentes || []).some((x) => x.id === a.id); });
+  const login = precisa && !D.temPasse() ? D.entrar() : null;
+  avisar('Preparando os arquivos...');
+  const prontos = [];
+  let rec = null;
+  for (const a of sel) {
+    const doc = tipoArquivo(a) === 'documento', campo = doc ? 'htmlDoc' : 'dados';
+    let conteudo = a[campo] && a[campo] !== '@cofre' ? a[campo] : await A.lerTexto(chave, `anexo_${a.id}_${campo}`).catch(() => null);
+    if (!conteudo) {
+      if (!D.temPasse()) { try { await (login || D.entrar()); } catch (e) { if (e.message !== 'CANCELADO') avisar(e.message); return; } }
+      try { conteudo = await N.lerAnexo(chave, D.transporte, a.id, campo); }
+      catch (e) { avisar(e.code === 'SEM_INTERNET' ? 'Sem internet. Para compartilhar, conecte-se à internet.' : 'Não foi possível trazer um dos arquivos.'); return; }
+    }
+    if (!conteudo) { avisar(`"${a.nome || 'Arquivo'}" ainda não chegou ao Google Drive.`); continue; }
+    if (doc) {
+      rec = rec || await recursosDocumentos();
+      if (!rec) { avisar('A aparência dos documentos ainda não chegou do notebook.'); continue; }
+      const nome = a.nome || 'documento';
+      prontos.push(new File([montarDocumentoCompleto(conteudo, nome, rec).replace('background:#6f7f7b; overflow:hidden;', 'background:#fff;')], nome + '.html', { type: 'text/html' }));
+    } else {
+      const b = dataUrlParaBlob(conteudo); if (b) prontos.push(new File([b], nomeComExtensao(a, b.type), { type: b.type }));
+    }
+  }
+  if (!prontos.length) return;
+  _arqsProntos = prontos;
+  abrirFolha(`<h2>Arquivos prontos</h2><p style="margin:0 0 14px;color:var(--texto-sec);font-size:14px;overflow-wrap:anywhere">${prontos.map((x) => esc(x.name)).join('<br>')}</p>
+    <button class="btn" id="btn-enviar-arqs" onclick="compartilharArquivos(_arqsProntos)">${ICONE_COMPARTILHAR}Compartilhar ${prontos.length === 1 ? '1 arquivo' : prontos.length + ' arquivos'}</button>`);
+}
 async function abrirArquivo(pid, aid) {
   const a = ((G.raq_arquivos_pacientes || {})[pid] || []).find((x) => x.id === aid); if (!a) return;
   const tipo = tipoArquivo(a);
@@ -2243,15 +2309,22 @@ async function abrirArquivo(pid, aid) {
     if (!conteudo) { avisar('O arquivo ainda não chegou ao Google Drive. Tente mais tarde.'); return; }
   }
   const nome = a.nome || a.nomeOriginal || 'Arquivo';
-  if (tipo === 'imagem') { verImagem(conteudo, nome); return; }
+  if (tipo === 'imagem') {
+    const b = dataUrlParaBlob(conteudo); _arqAberto = b ? new File([b], nomeComExtensao(a, b.type), { type: b.type }) : null;
+    verImagem(conteudo, nome, _arqAberto ? BOTAO_COMPARTILHAR : ''); return;
+  }
   if (tipo === 'documento') {
     const rec = await recursosDocumentos();
     if (!rec) { avisar('A aparência dos documentos ainda não chegou do notebook. Abra o SGO_RA no notebook com internet e tente de novo.'); return; }
-    verDocumento(montarDocumentoCompleto(conteudo, nome, rec), nome, (String(conteudo).match(/class="folha-impressao/g) || []).length || 1); return;
+    const html = montarDocumentoCompleto(conteudo, nome, rec);
+    // quem recebe abre no navegador: fundo branco e com rolagem
+    _arqAberto = new File([html.replace('background:#6f7f7b; overflow:hidden;', 'background:#fff;')], nome + '.html', { type: 'text/html' });
+    verDocumento(html, nome, (String(conteudo).match(/class="folha-impressao/g) || []).length || 1, BOTAO_COMPARTILHAR); return;
   }
   const blob = dataUrlParaBlob(conteudo); if (!blob) { avisar('Não foi possível abrir o arquivo.'); return; }
   if (tipo === 'pdf' || blob.type === 'application/pdf' || /\.pdf$/i.test(a.nomeOriginal || '')) {
-    try { await verPdf(blob, nome); return; } catch (e) { /* se o leitor falhar, cai no menu de compartilhar abaixo */ }
+    _arqAberto = new File([blob], nomeComExtensao(a, 'application/pdf'), { type: 'application/pdf' });
+    try { await verPdf(blob, nome, BOTAO_COMPARTILHAR); return; } catch (e) { /* se o leitor falhar, cai no menu de compartilhar abaixo */ }
   }
   // Word, Excel...: o próprio celular abre (menu de compartilhar → abrir no app certo)
   const arquivo = new File([blob], a.nomeOriginal || nome, { type: blob.type });
@@ -2768,7 +2841,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.12</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.13</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
