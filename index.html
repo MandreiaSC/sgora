@@ -63,7 +63,14 @@
   .tela-hoje{height:100vh; height:100dvh; display:flex; flex-direction:column;}
   .tela-hoje .conteudo{flex:1; min-height:0; overflow-y:auto;}
   .tela-hoje .agenda-dia{flex:1 1 auto; min-height:170px; display:flex; flex-direction:column; overflow:hidden;}
-  .lista-ag{flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch;}
+  .lista-ag{flex:1; min-height:0; overflow:hidden;}
+  .tela-hoje .conteudo{padding-bottom:calc(env(safe-area-inset-bottom) + 6px);}
+  .agenda-dia button.faixa{border:0; width:100%; font:inherit; text-align:left; cursor:pointer;}
+  .seta-faixa{font-size:22px; line-height:1; opacity:.85; margin-left:2px;}
+  .linha-ag.ver-todos{justify-content:center; color:var(--verde-medio); font-weight:600;}
+  .linha-ag.ver-todos .nome{flex:none;}
+  .agenda-dia-cheia{overflow:hidden;}
+  .contador-cinza{font-size:13px; color:var(--texto-sec);}
   .lista-ag .vazio{padding:28px 8px;}
   .cabeca-hoje{background:var(--verde); color:#f2fbf9; padding:calc(env(safe-area-inset-top) + 22px) 16px 18px; display:flex; align-items:center; gap:14px;}
   .avatar{width:52px; height:52px; border-radius:50%; border:2px solid var(--menta); background:var(--menta); color:var(--verde); font-weight:700; display:flex; align-items:center; justify-content:center; flex:none; overflow:hidden;}
@@ -302,6 +309,9 @@
   .linha-lemb .tx{flex:1; min-width:0; font-size:15px; overflow-wrap:anywhere;}
   .linha-lemb .tx small{display:block; font-size:12px; color:var(--texto-sec); font-weight:600;}
   .linha-lemb.feito .tx{text-decoration:line-through; color:#9db3ae;}
+  .sug-termos{display:flex; gap:6px; overflow-x:auto; padding:6px 0 2px; -webkit-overflow-scrolling:touch; scrollbar-width:none;}
+  .sug-termos::-webkit-scrollbar{display:none;}
+  .sug-termos button{flex:none; border:1px solid var(--verde-claro); background:var(--menta-claro); color:var(--verde-escuro); border-radius:999px; padding:7px 12px; font:inherit; font-size:14px; white-space:nowrap;}
   .sugestoes{display:flex; flex-direction:column; border-radius:10px; overflow:hidden;}
   .sugestoes:not(:empty){border:1px solid var(--borda);}
   .sugestoes button{text-align:left; background:#fff; border:0; border-bottom:1px solid var(--borda); padding:10px 12px; font:inherit; font-size:15px; color:var(--texto); display:flex; flex-direction:column; gap:2px;}
@@ -714,6 +724,63 @@ document.addEventListener('visibilitychange', () => {
 // com o aplicativo aberto e alguém dentro: busca as novidades sozinho a cada minuto (como o notebook)
 setInterval(() => { if (usuario && !document.hidden && D.temPasse()) atualizar(true); }, 60 * 1000);
 
+// ---------- alarme dos lembretes (como no notebook: "Hora do lembrete!"), com um toque discreto ----------
+// Só com o aplicativo aberto (o iPhone não deixa um app do navegador tocar fechado). Cada celular avisa por conta
+// própria: o que já foi avisado aqui fica anotado só neste aparelho (não muda o lembrete no notebook).
+let _filaAlarmesCel = [], _somCtx = null;
+function lembretesAvisadosAqui() { try { const o = JSON.parse(localStorage.getItem('sgora_lemb_avisados') || '{}'); return o.data === hojeISO() ? o : { data: hojeISO(), ids: [] }; } catch (e) { return { data: hojeISO(), ids: [] }; } }
+function verificarAlarmesCel() {
+  if (!usuario || !G || document.hidden) return;
+  const agora = new Date(), hora = String(agora.getHours()).padStart(2, '0') + ':' + String(agora.getMinutes()).padStart(2, '0');
+  const av = lembretesAvisadosAqui();
+  let novo = false;
+  (G.raq_lembretes || []).forEach((l) => {
+    if (l.feito || !l.hora || l.data !== av.data || l.hora > hora || av.ids.includes(l.id)) return;
+    av.ids.push(l.id); _filaAlarmesCel.push(l); novo = true;
+  });
+  if (novo) { localStorage.setItem('sgora_lemb_avisados', JSON.stringify(av)); mostrarProximoAlarmeCel(); }
+}
+function mostrarProximoAlarmeCel() {
+  if (document.getElementById('alarme-lembrete')) return;
+  const l = _filaAlarmesCel.shift(); if (!l) return;
+  tocarAlerta();
+  const v = document.createElement('div'); v.className = 'veu'; v.id = 'alarme-lembrete';
+  v.innerHTML = `<div class="folha" style="text-align:center">
+    <div style="color:var(--verde-medio)"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></div>
+    <h2 style="margin:4px 0 8px">Hora do lembrete!</h2>
+    <p style="margin:0 0 18px;font-size:16px;color:var(--texto-sec)">${esc(l.texto)}${l.hora ? `<br><span style="font-size:13px">${esc(l.hora)}</span>` : ''}</p>
+    <button class="btn" data-r="ok">OK, entendi</button>
+    <button class="btn claro" style="margin-top:10px" data-r="feito">Marcar como feito</button></div>`;
+  v.addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-r]'); if (!b) return;
+    v.remove();
+    if (b.dataset.r === 'feito') await alternarLembreteCel(l.id);
+    setTimeout(mostrarProximoAlarmeCel, 300);
+  });
+  document.body.appendChild(v);
+}
+// toque curto de duas notas, baixinho (como aviso de mensagem); no Android também vibra
+function tocarAlerta() {
+  try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) { /* sem vibração */ }
+  try {
+    const ctx = _somCtx || (_somCtx = new (window.AudioContext || window.webkitAudioContext)());
+    if (ctx.state === 'suspended') ctx.resume();
+    [[880, 0], [1318.5, 0.16]].forEach(([f, t]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t0 = ctx.currentTime + t;
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.35);
+      o.connect(g); g.connect(ctx.destination); o.start(t0); o.stop(t0 + 0.4);
+    });
+  } catch (e) { /* sem som: fica só o aviso na tela */ }
+}
+// o iPhone só deixa tocar som depois de um toque na tela: o primeiro toque "destrava" o som
+document.addEventListener('touchend', () => { try { if (!_somCtx) _somCtx = new (window.AudioContext || window.webkitAudioContext)(); if (_somCtx.state === 'suspended') _somCtx.resume(); } catch (e) { /* sem som */ } }, { passive: true });
+setInterval(verificarAlarmesCel, 20 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(verificarAlarmesCel, 800); });
+// virar o celular / mudar o tamanho: a tela Hoje refaz o encaixe da agenda do dia
+let _redimHoje = null;
+window.addEventListener('resize', () => { clearTimeout(_redimHoje); _redimHoje = setTimeout(() => { if (usuario && pilha.length && pilha[pilha.length - 1][0] === 'hoje' && !document.querySelector('.veu')) desenhar(); }, 250); });
+
 // ====================== atualizar (trazer novidades do notebook) ======================
 let atualizando = false, situacaoSinc = { erro: null };
 async function atualizar(silencioso) {
@@ -805,10 +872,12 @@ async function enviarPendentes() {
   try { return await enviando; } finally { enviando = null; }
 }
 // pergunta simples na folha de baixo: devolve true (sim) ou false (não)
+// texto comum; um trecho entre [[ ]] sai em vermelho e negrito (ex.: paciente e horário já ocupado)
 function perguntar(texto, sim, nao) {
   return new Promise((ok) => {
     const v = document.createElement('div'); v.className = 'veu';
-    v.innerHTML = `<div class="folha"><p style="margin:0 0 16px;font-size:16px;white-space:pre-line;color:var(--texto)">${esc(texto)}</p>
+    const corpo = esc(texto).replace(/\[\[([\s\S]*?)\]\]/g, '<b style="color:#c0392b">$1</b>');
+    v.innerHTML = `<div class="folha"><p style="margin:0 0 16px;font-size:16px;white-space:pre-line;color:var(--texto)">${corpo}</p>
       <button class="btn" data-r="1">${esc(sim)}</button><button class="btn claro" style="margin-top:10px" data-r="0">${esc(nao)}</button></div>`;
     v.addEventListener('click', (e) => { const b = e.target.closest('button[data-r]'); if (b) { v.remove(); ok(b.dataset.r === '1'); } });
     document.body.appendChild(v);
@@ -840,10 +909,8 @@ TELAS.hoje = () => {
       <span style="flex:1;min-width:0"><span style="display:block;font-size:20px;font-weight:700">${esc(saudacao())}, ${esc(nomeExibicao(usuario))}!</span><span style="font-size:14px;color:var(--menta)">${esc(dataPorExtenso())}</span></span>
       ${MARCA(true)}</header>
     <div class="conteudo">
-      <section class="cartao agenda-dia"><div class="faixa">${ICONE.agenda}<b>Agenda do dia</b><span class="contador">${ag.length}</span></div><div class="lista-ag">
-        ${ag.length ? ag.map((a) => `<button class="linha-ag" onclick="ir('formAgendamento','${esc(a.id)}')"><span class="hora">${esc(a.horario || '')}</span>
-          <span class="nome">${a.pacienteId ? esc(nomePaciente(a.pacienteId)) : `${esc(a.pacienteNomeAvulso || '')} <span style="font-size:12px;color:#8a5a00">(não cadastrado)</span>`}</span>${etiquetaStatus(a.status)}</button>`).join('')
-          : '<p class="vazio">Nenhum agendamento hoje.</p>'}</div></section>
+      <section class="cartao agenda-dia"><button class="faixa" onclick="ir('agendaDia')" aria-label="Abrir a agenda do dia">${ICONE.agenda}<b>Agenda do dia</b><span class="contador">${ag.length}</span><span class="seta-faixa">›</span></button><div class="lista-ag" id="lista-ag-hoje">
+        ${ag.length ? ag.map(linhaAgDia).join('') : '<p class="vazio">Nenhum agendamento hoje.</p>'}</div></section>
       <div class="dupla">
         <button class="mini lembretes" onclick="ir('lembretes')"><p>Lembretes ${lembretes.length ? `<span style="font-size:12px;background:#f6d3cf;border-radius:999px;padding:0 7px">${lembretes.length}</span>` : ''}</p>
           ${lembretes.length ? `<ul>${lembretes.slice(0, 5).map((l) => `<li>${esc(l.texto)}</li>`).join('')}</ul>` : '<p style="font-weight:400;font-size:13px;color:#5c7570;margin:0">Nenhum lembrete hoje.</p>'}</button>
@@ -859,6 +926,35 @@ TELAS.hoje = () => {
       </div>
       <button class="situacao-sinc" id="situacao-sinc" onclick="tocarSituacao()">${ICONE.nuvem}<span>${esc(textoSituacao())}</span></button>
     </div></div>`;
+  encaixarAgendaDoDia(ag.length);
+};
+// uma linha da agenda do dia (cartão da tela Hoje e tela cheia)
+function linhaAgDia(a) {
+  return `<button class="linha-ag" onclick="ir('formAgendamento','${esc(a.id)}')"><span class="hora">${esc(a.horario || '')}</span>
+    <span class="nome">${a.pacienteId ? esc(nomePaciente(a.pacienteId)) : `${esc(a.pacienteNomeAvulso || '')} <span style="font-size:12px;color:#8a5a00">(não cadastrado)</span>`}</span>${etiquetaStatus(a.status)}</button>`;
+}
+// Tela Hoje: o cartão mostra só as linhas que cabem inteiras (sem rolar por dentro); se faltar espaço, a última
+// linha vira "Ver todos os N agendamentos", que abre a agenda do dia em tela cheia (pedido da Marcia, 19/12)
+function encaixarAgendaDoDia(total) {
+  const lista = document.getElementById('lista-ag-hoje'); if (!lista || !total) return;
+  const linhas = [...lista.querySelectorAll('.linha-ag')];
+  if (lista.scrollHeight <= lista.clientHeight + 1) return;
+  const mais = document.createElement('button'); mais.className = 'linha-ag ver-todos'; mais.setAttribute('onclick', "ir('agendaDia')");
+  while (linhas.length && lista.scrollHeight > lista.clientHeight + 1) {
+    linhas.pop().remove();
+    mais.innerHTML = `<span class="nome">Ver todos os ${total} agendamentos</span><span class="seta-faixa">›</span>`;
+    if (!mais.isConnected) lista.appendChild(mais);
+  }
+}
+TELAS.agendaDia = () => {
+  const hoje = hojeISO();
+  const ag = G.raq_agendamentos.filter((a) => a.data === hoje && a.status !== 'Cancelada').sort((a, b) => String(a.horario).localeCompare(String(b.horario)));
+  app.innerHTML = `${topo('Agenda do dia')}
+    <div class="conteudo">
+      <div class="cab-lista"><b>${esc(dataPorExtenso())}</b><span class="contador-cinza">${ag.length} ${ag.length === 1 ? 'agendamento' : 'agendamentos'}</span></div>
+      <section class="cartao agenda-dia-cheia">${ag.length ? ag.map(linhaAgDia).join('') : '<p class="vazio">Nenhum agendamento hoje.</p>'}</section>
+      <button class="btn" onclick="ir('formAgendamento', null)">Novo agendamento</button>
+    </div>`;
 };
 
 // ====================== pacientes ======================
@@ -2126,19 +2222,9 @@ function verDocumento(html, titulo, folhas, botoesExtras = '') {
   const base = visor.clientWidth / DOC_L;   // 100% = folha inteira na largura da tela
   _zoomDoc = { z: 1, base, altura, visor };
   aplicarZoomDoc(1, 0, 0);
-  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  let pinca = null;
-  visor.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 2) return;
-    const r = visor.getBoundingClientRect();
-    pinca = { d: dist(e.touches), z: _zoomDoc.z, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top };
-    e.preventDefault();
-  }, { passive: false });
-  visor.addEventListener('touchmove', (e) => { if (pinca && e.touches.length === 2) { e.preventDefault(); aplicarZoomDoc(pinca.z * dist(e.touches) / pinca.d, pinca.cx, pinca.cy); } }, { passive: false });
-  visor.addEventListener('touchend', (e) => { if (e.touches.length < 2) pinca = null; });
-  visor.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
-  visor.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+  ligarPinca(visor, () => _zoomDoc && _zoomDoc.z, aplicarZoomDoc);
 }
+
 function aplicarZoomDoc(z, cx, cy) {
   const d = _zoomDoc; if (!d) return;
   const visor = d.visor, esc_ = document.getElementById('visor-escala');
@@ -2168,19 +2254,9 @@ function verImagem(src, titulo, botoesExtras = '') {
     _zoomImg = { z: 1, visor, img, base }; aplicarZoomImg(1, 0, 0);
   };
   img.src = src;
-  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  let pinca = null;
-  visor.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 2 || !_zoomImg) return;
-    const r = visor.getBoundingClientRect();
-    pinca = { d: dist(e.touches), z: _zoomImg.z, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top };
-    e.preventDefault();
-  }, { passive: false });
-  visor.addEventListener('touchmove', (e) => { if (pinca && e.touches.length === 2) { e.preventDefault(); aplicarZoomImg(pinca.z * dist(e.touches) / pinca.d, pinca.cx, pinca.cy); } }, { passive: false });
-  visor.addEventListener('touchend', (e) => { if (e.touches.length < 2) pinca = null; });
-  visor.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
-  visor.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+  ligarPinca(visor, () => _zoomImg && _zoomImg.z, aplicarZoomImg);
 }
+
 function aplicarZoomImg(z, cx, cy) {
   const d = _zoomImg; if (!d) return;
   const visor = d.visor;
@@ -2219,6 +2295,7 @@ async function verPdf(blob, titulo, botoesExtras = '') {
   visor.classList.add('visor-justo');
   _zoomImg = { z: 1, visor, img: caixa, base: largura };
   aplicarZoomImg(1, 0, 0);
+  ligarPinca(visor, () => _zoomImg && _zoomImg.z, aplicarZoomImg);
   // nitidez: desenha com o dobro de pontos da tela (o celular já tem ~3 pontos por pixel); limite de memória do iPhone
   const dens = Math.min(3, (window.devicePixelRatio || 1) * 1.5);
   for (let n = 1; n <= pdf.numPages; n++) {
@@ -2233,6 +2310,24 @@ async function verPdf(blob, titulo, botoesExtras = '') {
     await pag.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
   }
 }
+// dois dedos dentro do quadro (documento, foto, PDF, relatório): só o conteúdo amplia; a tela do programa fica parada
+function ligarPinca(visor, zAtual, aplicar) {
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  let pinca = null;
+  visor.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2 || !zAtual()) return;
+    const r = visor.getBoundingClientRect();
+    pinca = { d: dist(e.touches) || 1, z: zAtual(), cx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top };
+    e.preventDefault();
+  }, { passive: false });
+  visor.addEventListener('touchmove', (e) => { if (pinca && e.touches.length === 2) { e.preventDefault(); aplicar(pinca.z * dist(e.touches) / pinca.d, pinca.cx, pinca.cy); } }, { passive: false });
+  visor.addEventListener('touchend', (e) => { if (e.touches.length < 2) pinca = null; });
+  visor.addEventListener('touchcancel', () => { pinca = null; });
+}
+// fora desses quadros, dois dedos não ampliam a tela do programa (o iPhone ignora o "não ampliar" da página)
+document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 function zoomImgBotao(passo) { const v = _zoomImg && _zoomImg.visor; if (v) aplicarZoomImg(_zoomImg.z + passo * 0.5, v.clientWidth / 2, v.clientHeight / 2); }
 function zoomDocBotao(passo) { const v = _zoomDoc && _zoomDoc.visor; if (v) aplicarZoomDoc(_zoomDoc.z + passo * 0.5, v.clientWidth / 2, v.clientHeight / 2); }
 function dataUrlParaBlob(d) {
@@ -2570,7 +2665,7 @@ async function salvarAgendamentoCel(id, pidFixo) {
   const c = dados.status !== 'Cancelada' && mudouHorario ? conflitoNaAgenda(dados.data, dados.horario, dados.duracao, dados.id) : null;
   if (c) {
     const nomeOcupado = c.pacienteId ? nomePaciente(c.pacienteId) : `${c.pacienteNomeAvulso || '—'} (não cadastrado)`;
-    if (!(await perguntar(`Este horário já está ocupado:\n\n${nomeOcupado} — ${dataBR(c.data)}, ${c.horario} (${Number(c.duracao) || 60} min)\n\nDeseja agendar assim mesmo?`, 'Agendar assim mesmo', 'Voltar'))) return;
+    if (!(await perguntar(`Este horário já está ocupado:\n\n[[${nomeOcupado} — ${dataBR(c.data)}, ${c.horario}]] (${Number(c.duracao) || 60} min)\n\nDeseja agendar assim mesmo?`, 'Agendar assim mesmo', 'Voltar'))) return;
   }
   await salvarRegistro('raq_agendamentos|' + dados.id, dados);
   formularioAlterado = false;
@@ -2837,15 +2932,18 @@ TELAS.configuracoes = () => {
       <div id="bloco-bio" style="display:flex;flex-direction:column;gap:14px"><p class="grupo">Acesso</p>
       <div class="cartao dados"><div class="l" style="align-items:center"><span>Entrar com ${esc(nomeBio())}</span>
         <button class="seg-bio" id="chave-bio" onclick="alternarBio()"></button></div></div></div>
+      <p class="grupo">Sugestões de digitação</p>
+      <div class="cartao dados"><div class="l" style="align-items:center"><span>Termos de fisioterapia e osteopatia</span>
+        <button class="seg-bio" id="chave-sug" onclick="alternarSugestoesCel()"></button></div></div>
       <p class="grupo">Sincronização</p>
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.13</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.14</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
-  mostrarChaveBio();
+  mostrarChaveBio(); mostrarChaveSug();
   bioDisponivel().then((sim) => { if (!sim) { const g = document.getElementById('bloco-bio'); if (g) g.remove(); } });
 };
 function mostrarChaveBio() {
@@ -2866,6 +2964,84 @@ async function desligarCelular() {
   await A.apagarTudo(); D.esquecer(); chave = null; estado = null; G = null; usuario = null;
   pilha = [['configurar', [1]]]; desenhar();
 }
+
+// ---------- sugestões de digitação (termos de fisioterapia/osteopatia) ----------
+// Lista COPIADA do notebook (TERMOS_FISIO_OSTEOPATIA em app\src\index.html; se mudar lá, copiar de novo).
+// Em qualquer campo de texto longo: com 3 letras ou mais da palavra que está sendo digitada, aparecem até 6
+// sugestões logo abaixo do campo; tocar troca a palavra pelo termo. Liga/desliga em Configurações (só neste celular).
+const TERMOS_FISIO_OSTEOPATIA = [
+  // queixas e diagnósticos comuns
+  'Lombalgia', 'Lombalgia mecânica postural', 'Lombociatalgia', 'Cervicalgia', 'Cervicobraquialgia',
+  'Dorsalgia', 'Torcicolo', 'Ciatalgia', 'Ciática', 'Hérnia de disco', 'Protrusão discal',
+  'Discopatia degenerativa', 'Escoliose', 'Hiperlordose', 'Hipercifose', 'Retificação lombar',
+  'Retificação cervical', 'Espondilolistese', 'Espondilose', 'Estenose de canal', 'Sacroileíte',
+  'Disfunção sacroilíaca', 'Disfunção temporomandibular', 'DTM', 'Bruxismo', 'Cefaleia tensional',
+  'Enxaqueca', 'Tendinite', 'Tendinopatia', 'Bursite', 'Fasciíte plantar', 'Epicondilite lateral',
+  'Epicondilite medial', 'Síndrome do túnel do carpo', 'Síndrome do impacto', 'Síndrome do piriforme',
+  'Síndrome miofascial', 'Síndrome cruzada superior', 'Síndrome cruzada inferior',
+  'Capsulite adesiva', 'Ombro congelado', 'Instabilidade de ombro', 'Luxação', 'Subluxação',
+  'Entorse', 'Distensão muscular', 'Contratura muscular', 'Espasmo muscular', 'Trigger point',
+  'Ponto de gatilho miofascial', 'Fibromialgia', 'Artrose', 'Osteoartrose', 'Artrite', 'Osteoporose',
+  'Hipermobilidade articular', 'Hipomobilidade articular', 'Restrição de mobilidade',
+  'Disfunção somática', 'Bloqueio articular', 'Neuropatia periférica', 'Parestesia', 'Radiculopatia',
+  'Pós-operatório', 'Pós-cirúrgico', 'Amplitude de movimento', 'ADM', 'Encurtamento muscular',
+  'Fraqueza muscular', 'Desequilíbrio muscular', 'Alteração postural', 'Anteriorização de cabeça',
+  'Protrusão de ombros', 'Báscula pélvica', 'Discrepância de membros',
+  // testes e avaliação
+  'Teste de Lasègue', 'Teste de Thomas', 'Teste de Ober', 'Teste de Patrick', 'Teste de FABER',
+  'Teste de Spurling', 'Teste de Phalen', 'Teste de Tinel', 'Teste de Neer', 'Teste de Hawkins',
+  'Teste de Jobe', 'Teste da gaveta anterior', 'Teste da gaveta posterior', 'Teste de Lachman',
+  'Teste de McMurray', 'Teste de Slump', 'Palpação estática', 'Palpação dinâmica',
+  'Inspeção estática', 'Inspeção dinâmica', 'Teste de mobilidade global', 'Goniometria',
+  'Avaliação postural', 'Cadeia lesional', 'Cadeia muscular', 'Padrão de dor',
+  // estruturas anatômicas
+  'Coluna cervical', 'Coluna torácica', 'Coluna lombar', 'Articulação sacroilíaca',
+  'Articulação temporomandibular', 'Manguito rotador', 'Trapézio', 'Deltoide', 'Bíceps braquial',
+  'Tríceps braquial', 'Quadríceps', 'Isquiotibiais', 'Piriforme', 'Psoas', 'Glúteo médio',
+  'Glúteo máximo', 'Tensor da fáscia lata', 'Trato iliotibial', 'Fáscia toracolombar',
+  'Diafragma', 'Nervo ciático', 'Nervo mediano', 'Nervo ulnar', 'Nervo radial', 'Plexo braquial',
+  // condutas e técnicas
+  'Cinesioterapia', 'Terapia manual', 'Mobilização articular', 'Manipulação articular',
+  'Thrust', 'Tração manual', 'Liberação miofascial', 'Liberação miofascial instrumental',
+  'Técnica de energia muscular', 'Strain-counterstrain', 'Técnica de Jones', 'Osteopatia estrutural',
+  'Osteopatia visceral', 'Osteopatia craniana', 'Técnica craniana', 'Bombeamento linfático',
+  'Drenagem linfática manual', 'Ventosaterapia', 'Agulhamento seco', 'Dry needling',
+  'RPG', 'Reeducação postural global', 'Pilates terapêutico', 'Estabilização segmentar',
+  'Fortalecimento muscular', 'Alongamento muscular', 'Alongamento passivo', 'Alongamento ativo',
+  'Eletroterapia', 'TENS', 'Corrente russa', 'Ultrassom terapêutico', 'Crioterapia', 'Termoterapia',
+  'Cinesioterapia respiratória', 'Reeducação da marcha', 'Reeducação do movimento',
+  'Reeducação funcional', 'Orientação domiciliar', 'Automobilização', 'Manobra de McKenzie',
+  'Conceito Maitland', 'Conceito Mulligan', 'Facilitação neuromuscular proprioceptiva', 'FNP'
+];
+const sugestoesLigadas = () => localStorage.getItem('sgora_sugestoes') !== 'nao';
+let _caixaSug = null;
+function fecharSugestoesTermos() { if (_caixaSug) { _caixaSug.remove(); _caixaSug = null; } }
+function palavraNoCursor(el) { const m = el.value.slice(0, el.selectionStart).match(/[A-Za-zÀ-ÿ]{3,}$/); return m ? m[0] : ''; }
+function mostrarSugestoesTermos(el) {
+  if (!sugestoesLigadas()) { fecharSugestoesTermos(); return; }
+  const termo = palavraNoCursor(el).toLowerCase();
+  const sem = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const lista = termo ? TERMOS_FISIO_OSTEOPATIA.filter((t) => sem(t).includes(sem(termo))).slice(0, 6) : [];
+  if (!lista.length) { fecharSugestoesTermos(); return; }
+  const lugar = el.closest('label') || el;
+  if (!_caixaSug || _caixaSug.previousElementSibling !== lugar) { fecharSugestoesTermos(); _caixaSug = document.createElement('div'); _caixaSug.className = 'sug-termos'; lugar.after(_caixaSug); }
+  _caixaSug.innerHTML = lista.map((t) => `<button type="button">${esc(t)}</button>`).join('');
+  _caixaSug.querySelectorAll('button').forEach((b, i) => {
+    const usar = (e) => { e.preventDefault(); inserirTermoCel(el, lista[i]); };
+    b.addEventListener('touchstart', usar, { passive: false }); b.addEventListener('mousedown', usar);
+  });
+}
+function inserirTermoCel(el, termo) {
+  const pos = el.selectionStart, antes = el.value.slice(0, pos);
+  const m = antes.match(/[A-Za-zÀ-ÿ]+$/); const ini = m ? pos - m[0].length : pos;
+  el.value = el.value.slice(0, ini) + termo + ' ' + el.value.slice(pos);
+  const nova = ini + termo.length + 1; el.focus(); el.setSelectionRange(nova, nova);
+  fecharSugestoesTermos(); el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+document.addEventListener('input', (e) => { if (e.target && e.target.tagName === 'TEXTAREA') mostrarSugestoesTermos(e.target); });
+document.addEventListener('focusout', (e) => { if (e.target && e.target.tagName === 'TEXTAREA') setTimeout(() => { if (document.activeElement !== e.target) fecharSugestoesTermos(); }, 200); });
+function alternarSugestoesCel() { localStorage.setItem('sgora_sugestoes', sugestoesLigadas() ? 'nao' : 'sim'); mostrarChaveSug(); }
+function mostrarChaveSug() { const c = document.getElementById('chave-sug'); if (!c) return; const l = sugestoesLigadas(); c.textContent = l ? 'Ligado' : 'Desligado'; c.classList.toggle('ligado', l); }
 
 TELAS.embreve = (titulo) => {
   app.innerHTML = `${topo(titulo)}<div class="conteudo"><p class="vazio">Esta parte chega na próxima versão do celular.</p></div>`;

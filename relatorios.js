@@ -21,11 +21,12 @@ function relatorioAgenda(lista) {
   return {
     titulo: 'RELATÓRIO DE AGENDA',
     meta: [`Período: ${textoPeriodoRelatorio(filtroAg.periodo, filtroAg.ini, filtroAg.fim)}`, `Filtros: ${rotulosStatus[filtroAg.status] ?? 'Todos os status'}`, `Gerado em ${geradoEm()}`],
-    cab: ['DATA', 'HORÁRIO', 'PACIENTE', 'LOCAL', 'STATUS'],
-    larguras: [1.1, 0.8, 2.6, 1.2, 1.5],
+    cab: ['DATA', 'HORÁRIO', 'PACIENTE', 'CELULAR', 'LOCAL', 'STATUS'],
+    larguras: [1.0, 0.75, 2.4, 1.35, 1.1, 1.5],
     linhas: lista.map((a) => {
       const nome = a.pacienteId ? nomePaciente(a.pacienteId) : `${a.pacienteNomeAvulso || '—'} (não cadastrado)`;
-      return [dataBR(a.data), a.horario || '—', String(nome).toUpperCase(), a.local || '—', String(a.status || 'AGUARDANDO CONFIRMAÇÃO').toUpperCase()];
+      const p = a.pacienteId ? pacientes().find((x) => x.id === a.pacienteId) : null;
+      return [dataBR(a.data), a.horario || '—', String(nome).toUpperCase(), (p && (p.celular || p.telefone)) || '—', a.local || '—', String(a.status || 'AGUARDANDO CONFIRMAÇÃO').toUpperCase()];
     }),
     vazio: 'Nenhum agendamento encontrado para os filtros selecionados.',
     totais: [`TOTAL: ${lista.length} agendamento(s)`, `CONFIRMADAS: ${n('Confirmada')}`, `CONCLUÍDAS: ${n('Concluída')}`, `CANCELADAS: ${n('Cancelada')}`],
