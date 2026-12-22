@@ -215,10 +215,12 @@
   .bloco-abrir .ba-t{font-size:16px; font-weight:700; color:var(--verde-escuro);}
   .bloco-abrir .ba-r{font-size:13px; color:var(--texto-sec); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .bloco-abrir[open] .ba-r{display:none;}
+  .bloco-abrir{overflow:hidden;}
+  .bloco-abrir[open] > summary{background:var(--menta-claro); border-bottom:1px solid var(--borda);}
+  .bloco-abrir[open] > .dados{border-top:0;}
   .bloco-abrir .dados{border-top:1px solid var(--borda);}
 .form-doc{display:flex; flex-direction:column; gap:12px; padding:14px;}
 .dupla-campos{display:grid; grid-template-columns:1fr 1fr; gap:10px; align-items:end;}
-.bloco-doc + .bloco-doc{margin-top:10px;}
   .obs{font-size:13px; font-style:italic; color:var(--texto-ter); font-weight:400 !important;}
   .rot-tab{margin:12px 14px 6px; font-size:14px; font-weight:700; color:var(--verde-medio);}
   .tab-neural{width:calc(100% - 28px); margin:0 14px 12px; border-collapse:collapse; font-size:14px; table-layout:fixed;}
@@ -267,6 +269,10 @@
   .totais{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px;}
   .totais div{background:#fff; border-radius:10px; box-shadow:var(--sombra); padding:10px 12px; font-size:13px; color:var(--texto-sec);}
   .totais b{display:block; font-size:17px; color:var(--verde-escuro);}
+  /* 3 quadrinhos: lado a lado (nenhum fica sozinho na linha) */
+  .totais:has(> div:nth-child(3):last-child){grid-template-columns:repeat(3, minmax(0,1fr)); gap:6px;}
+  .totais:has(> div:nth-child(3):last-child) div{padding:9px 10px; font-size:12.5px;}
+  .totais:has(> div:nth-child(3):last-child) b{font-size:15px; white-space:nowrap;}
   /* formulários do celular — padrão de 03/12 (o mesmo dos Dados cadastrais): grade de 2 colunas, campos compactos,
      curtos lado a lado (.meia), grupos com o título dentro do cartão, Salvar fixo no pé */
   .form-cartao{padding:10px 12px 12px; display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px;}
@@ -290,10 +296,17 @@
   .idade-form{margin:-4px 2px 0; font-size:14px; color:var(--texto-sec);}
   .legenda-principal{margin:0 2px; font-size:13px; color:var(--texto-sec);}
   .seg-bio{min-width:104px; min-height:38px; border-radius:999px; border:1px solid var(--borda); background:#eef2f1; color:var(--texto-sec); font-size:14px; font-weight:700; flex:none;}
+  .dados .l:has(.seg-bio) span:first-child{flex:1 1 auto; min-width:0;}
+  .lixo-mini{flex:none; width:40px; height:40px; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:10px; background:none; color:#c0392b;}
+  .lixo-mini svg{width:20px; height:20px;}
+  .lixo-mini:active{background:#fbeceb;}
   .seg-bio.ligado{background:var(--verde-claro); border-color:var(--verde-claro); color:#fff;}
   .campo textarea{border:1px solid var(--borda); border-radius:10px; padding:10px 14px; font-size:16px; font-family:inherit; color:var(--texto); background:#fff; width:100%; min-height:96px; resize:vertical;}
   .marcar{display:flex; align-items:center; gap:10px; font-size:15px; font-weight:600; color:var(--texto-sec); min-height:40px;}
   .marcar input{width:22px; height:22px; flex:none; accent-color:var(--verde-claro);}
+  input[type=checkbox]{accent-color:var(--verde-claro);}
+  .links-marcar{display:flex; justify-content:flex-end; align-items:center; gap:6px; padding:2px 10px 4px; color:var(--texto-sec);}
+  .links-marcar button{min-height:36px; padding:0 4px; border:0; background:none; color:var(--verde-escuro); font-family:inherit; font-size:14px; font-weight:600; text-decoration:underline; text-underline-offset:3px;}
   .botoes-rel .btn{min-height:44px; font-size:15px;}
   .btn-relatorio{align-self:flex-end; display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0 4px; border:0; background:none; color:var(--verde-escuro); font-family:inherit; font-size:14.5px; font-weight:600; text-decoration:underline; text-underline-offset:3px;}
   .btn-relatorio svg{width:17px; height:17px;}
@@ -1419,10 +1432,10 @@ TELAS.anamnese = (id) => {
     ['Distúrbios emocionais', a.emocionais || 'Não'], ...(a.emocionais === 'Sim' ? [['Qual(is)', a.emocionaisQual]] : [])];
   const mulher = [['Menarca', a.menarca], ['Menopausa', a.menopausa], ['Menstruação', a.menstruacao], ['Número de gestações', a.gestacoes], ['Número de filhos', a.filhos], ['Número de abortos', a.abortos]];
   const resumoLista = (pares) => { const f = pares.filter(([, v]) => !vazio(v)).map(([r]) => r); return f.length ? f.join(' · ') : 'Não preenchido'; };
-  app.innerHTML = `${topo('Anamnese' + (fases(p).length > 1 ? ' — Fase ' + n : ''))}
+  app.innerHTML = `${topo('Anamnese')}
+    ${faixaDoPaciente(p.id)}
     <div class="conteudo">
-      <div class="an-topo"><span class="ini-pac">${esc(iniciaisDe(p.nome))}</span><span class="nm">${esc(p.nome || '')}</span>${fases(p).length > 1 ? `<span class="pil">Fase ${n}</span>` : ''}
-        <button class="btn" onclick="ir('formAnamnese','${esc(id)}')">${preenchida ? 'Editar' : 'Preencher'}</button></div>
+      <button class="btn" onclick="ir('formAnamnese','${esc(id)}')">${preenchida ? 'Editar anamnese' : 'Preencher anamnese'}</button>
       ${preenchida ? '' : '<p class="aviso">Anamnese ainda não preenchida.</p>'}
       ${blocoTexto('Queixa principal', a.queixaPrincipal)}
       ${blocoTexto('Queixa secundária', a.queixaSecundaria)}
@@ -1483,7 +1496,7 @@ TELAS.exame = (id) => {
   const qtdNeural = contarValores(e.tabelaSlump) + contarValores(e.tabelaPlexo);
   const cadeiaResumo = [nMarc ? `${nMarc} ${nMarc === 1 ? 'marcação' : 'marcações'}` : 'Sem marcações', !vazio(e.cadeiaConclusao) ? 'Observações' : ''].filter(Boolean).join(' · ');
   window._exameAberto = { e, mc };
-  app.innerHTML = `${topo('Exame físico' + (fases(p).length > 1 ? ' — Fase ' + n : ''))}
+  app.innerHTML = `${topo('Exame físico')}
     ${faixaDoPaciente(p.id)}
     <div class="conteudo">
       <button class="btn" onclick="ir('formExame','${esc(id)}')">${preenchido ? 'Editar exame físico' : 'Preencher exame físico'}</button>
@@ -1541,7 +1554,7 @@ TELAS.formAnamnese = (id, seq) => {
   const n = faseFicha[id] || faseAtual(p);
   const a = anamneseDaFase(id, n);
   formularioAlterado = false;
-  app.innerHTML = `${topo('Anamnese' + (fases(p).length > 1 ? ' — Fase ' + n : ''))}${faixaDoPaciente(id)}
+  app.innerHTML = `${topo('Anamnese')}${faixaDoPaciente(id)}
     <form class="conteudo" ${formularioVigiado('form-an', `salvarAnamneseCel('${esc(id)}', ${seq ? 'true' : 'false'})`)}>
       ${cartaoGrupo('Queixas e história', `
         ${campoTexto('Queixa principal', 'queixaPrincipal', a.queixaPrincipal, 3)}
@@ -1613,7 +1626,7 @@ TELAS.formExame = (id, seq) => {
   _exEd = { id, n, tabelaSlump: { ...(e.tabelaSlump || {}) }, tabelaPlexo: { ...(e.tabelaPlexo || {}) }, mc: { frente: mc.frente || [], costas: mc.costas || [] },
     desfazerCadeia: [], desfazerDesenho: [], desenho: e.desenhoLivre || '' };
   const tx = (rotulo, nome, linhas = 3) => campoTexto(rotulo, nome, e[nome], linhas);
-  app.innerHTML = `${topo('Exame físico' + (fases(p).length > 1 ? ' — Fase ' + n : ''))}${faixaDoPaciente(id)}
+  app.innerHTML = `${topo('Exame físico')}${faixaDoPaciente(id)}
     <form class="conteudo" ${formularioVigiado('form-ex', `salvarExameCel('${esc(id)}', ${seq ? 'true' : 'false'})`)}>
       ${cartaoGrupo('Inspeção estática', tx('Vista anterior', 'vistaAnterior', 2) + tx('Vista lateral', 'vistaLateral', 2) + tx('Vista posterior', 'vistaPosterior', 2))}
       ${cartaoGrupo('Inspeção dinâmica', tx('Inspeção dinâmica', 'inspecaoDinamica') + '<p class="obs" style="margin:0">Obs.: definir padrões de dor no teste de mobilidade global.</p>')}
@@ -1841,7 +1854,7 @@ TELAS.agendaFicha = (id) => {
       <button class="btn" onclick="ir('formAgendamento', null, '${esc(id)}')">${ICONE.mais}Novo agendamento</button>
       <button class="ordem ordem-data" onclick="agendaFichaDesc=!agendaFichaDesc; desenhar()">${agendaFichaDesc ? 'Data ▼ mais recentes' : 'Data ▲ mais antigas'}</button>
       ${lista.length ? `<section class="cartao">${lista.map((a) => `<button class="linha-ag" onclick="ir('formAgendamento','${esc(a.id)}')"><span class="data-ag">${esc(dataBR(a.data))}<small>${esc(a.horario || '')}</small></span>
-          <span class="nome">${esc(a.local || '—')}<span class="det">${esc((a.duracao || 60) + ' min')}</span></span>${etiquetaStatus(a.status)}</button>`).join('')}</section>`
+          <span class="nome">${a.local ? esc(a.local) : ''}<span class="det">${esc((a.duracao || 60) + ' min')}</span></span>${etiquetaStatus(a.status)}</button>`).join('')}</section>`
         : '<p class="vazio">Nenhum agendamento para este paciente ainda.</p>'}
     </div>`;
 };
@@ -1863,7 +1876,7 @@ TELAS.financeiro = () => {
   const aba = (v, t) => `<button class="${abaFin === v ? 'ativo' : ''}" onclick="abaFin='${v}'; desenhar(); window.scrollTo(0,0)">${t}</button>`;
   app.innerHTML = `${topo('Financeiro')}
     <div class="conteudo">
-      <div class="seg abas-fin">${aba('lancamentos', 'Lançamentos')}${aba('notas', `Notas fiscais${aSolicitar ? `<span class="cont-aba">${aSolicitar}</span>` : ''}`)}</div>
+      <div class="seg abas-fin">${aba('lancamentos', 'Lançamentos')}${aba('notas', `Ao contador${aSolicitar ? `<span class="cont-aba">${aSolicitar}</span>` : ''}`)}</div>
       ${abaFin === 'notas' ? telaNotasFiscais() : `
       <button class="btn" onclick="ir('formFinanceiro', null, null)">${ICONE.mais}Cadastrar lançamento</button>
       <label class="campo campo-filtro">Buscar paciente<input type="search" id="f-busca" placeholder="Nome do paciente..." value="${esc(filtroFin.busca)}" oninput="filtroFin.busca=this.value; buscarDepois(listarFinanceiro)"></label>
@@ -2006,8 +2019,8 @@ TELAS.arquivos = (id) => {
     <div class="conteudo">
       <div class="botoes-arq">
         <button class="btn" onclick="document.getElementById('arq-camera').click()">${ICONE_ARQ.camera}Fotografar</button>
-        <button class="btn medio" onclick="document.getElementById('arq-galeria').click()">${ICONE_ARQ.galeria}Galeria</button>
-        <button class="btn claro" onclick="document.getElementById('arq-arquivo').click()">${ICONE.mais}Arquivo</button>
+        <button class="btn" onclick="document.getElementById('arq-galeria').click()">${ICONE_ARQ.galeria}Galeria</button>
+        <button class="btn" onclick="document.getElementById('arq-arquivo').click()">${ICONE.mais}Arquivo</button>
       </div>
       <input type="file" id="arq-camera" accept="image/*" capture="environment" hidden onchange="arquivosEscolhidos('${esc(id)}', this, 'foto')">
       <input type="file" id="arq-galeria" accept="image/*" multiple hidden onchange="arquivosEscolhidos('${esc(id)}', this, 'galeria')">
@@ -2551,7 +2564,8 @@ TELAS.consultas = (id) => {
   const n = faseFicha[id] || faseAtual(p);
   const lista = G.raq_consultas.filter((c) => c.pacienteId === id && (fases(p).length === 1 || faseDaConsulta(c) === n))
     .sort((a, b) => consultasDesc ? String(b.data).localeCompare(String(a.data)) : String(a.data).localeCompare(String(b.data)));
-  app.innerHTML = `${topo('Consultas' + (fases(p).length > 1 ? ' — Fase ' + n : ''))}
+  app.innerHTML = `${topo('Consultas')}
+    ${faixaDoPaciente(p.id)}
     <div class="conteudo">
       <button class="btn" onclick="ir('formConsulta', null, '${esc(id)}', null)">${ICONE.mais}Cadastrar consulta</button>
       <button class="ordem ordem-data" onclick="consultasDesc=!consultasDesc; desenhar()">${consultasDesc ? 'Data ▼ mais recentes' : 'Data ▲ mais antigas'}</button>
@@ -2987,7 +3001,7 @@ TELAS.lembretes = () => {
       ${lista.length ? `<div class="cartao">${lista.map((l) => `<div class="linha-lemb${l.feito ? ' feito' : ''}">
           <input type="checkbox" ${l.feito ? 'checked' : ''} aria-label="Feito" onchange="alternarLembreteCel('${esc(l.id)}')">
           <span class="tx">${esc(l.texto)}<small style="color:${l.feito ? '#9db3ae' : (l.data === hoje ? 'var(--verde-medio)' : 'var(--texto-sec)')}">${esc(l.data ? dataBR(l.data) : '—')}${l.hora ? ' às ' + esc(l.hora) : ''}${l.data === hoje && !l.feito ? ' (hoje)' : ''}</small></span>
-          <button class="btn perigo pequeno" type="button" onclick="removerLembreteCel('${esc(l.id)}')">Remover</button></div>`).join('')}</div>`
+          <button class="lixo-mini" type="button" aria-label="Remover" title="Remover" onclick="removerLembreteCel('${esc(l.id)}')">${ICONE.lixo}</button></div>`).join('')}</div>`
         : `<p class="vazio">${lembPeriodo === 'hoje' ? 'Nenhum lembrete para hoje.' : lembPeriodo === 'todos' ? 'Nenhum lembrete no momento.' : 'Nenhum lembrete neste período.'}</p>`}
     </form>`;
 };
@@ -3053,7 +3067,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.18</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.19</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
@@ -3177,7 +3191,7 @@ TELAS.exportarFicha = (id) => {
         ${fs.map((n) => { const f = fases(p).find((x) => x.numero === n) || {}; const q = anamneseDaFase(id, n).queixaPrincipal || '';
           return caixa(st.fases.includes(n), `alternarFaseExport(${n})`, `Fase ${n}${n === faseAtual(p) ? ' (atual)' : ''}${q ? ' — ' + (q.length > 40 ? q.slice(0, 40) + '…' : q) : ''}`, f.inicio ? 'Início em ' + dataBR(f.inicio) : ''); }).join('')}</section>` : ''}
       <section class="cartao sec-form"><p class="sf-t">Consultas (${marcadas} de ${cons.length})</p>
-        ${cons.length ? `<div class="dupla" style="margin:0 0 6px"><button class="btn claro" type="button" onclick="marcarConsultasExport(true)">Marcar todas</button><button class="btn claro" type="button" onclick="marcarConsultasExport(false)">Desmarcar todas</button></div>
+        ${cons.length ? `<div class="links-marcar"><button type="button" onclick="marcarConsultasExport(true)">Marcar todas</button><span>·</span><button type="button" onclick="marcarConsultasExport(false)">Desmarcar todas</button></div>
           ${cons.map((c) => caixa(!st.fora.has(c.id), `alternarConsultaExport('${esc(c.id)}')`, dataBR(c.data) + (fs.length > 1 ? ' · Fase ' + faseDaConsulta(c) : ''), String(c.tratamento || c.evolucao || '').slice(0, 60))).join('')}`
           : '<p class="vazio" style="margin:6px 0">Nenhuma consulta nesta fase.</p>'}
       </section>
