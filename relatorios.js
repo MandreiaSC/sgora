@@ -64,7 +64,7 @@ const SITUACOES_NOTA = [['solicitar', 'A solicitar'], ['aguardando', 'Aguardando
 const TITULOS_SITUACAO_NOTA = { solicitar: 'Notas a solicitar', aguardando: 'Notas aguardando o contador', emitidas: 'Notas emitidas', todas: 'Todas as notas' };
 let situacaoNotas = 'solicitar';
 // pelo mesmo Período escolhido no Financeiro, contado pela data de pagamento
-function lancamentosNotas() {
+function lancamentosNotas(sit = situacaoNotas) {
   const [de, ate] = intervaloPeriodo(filtroFin.periodo, filtroFin.ini, filtroFin.fim);
   const emitida = (f) => f.notaFiscal === 'Sim';
   const filtros = {
@@ -75,7 +75,7 @@ function lancamentosNotas() {
   };
   return G.raq_financeiro
     .filter((f) => { const d = f.dataPagamento || f.data || ''; return f.pagamento === 'Sim' && (!de || d >= de) && (!ate || d <= ate); })
-    .filter(filtros[situacaoNotas])
+    .filter(filtros[sit])
     .sort((x, y) => (x.dataPagamento || x.data || '').localeCompare(y.dataPagamento || y.data || ''));
 }
 function relatorioNotas() {
@@ -197,24 +197,34 @@ async function pdfDoRelatorio(rel) {
 }
 
 // ---------- botões nas telas ----------
-// Agenda geral e Financeiro geral: Enviar PDF e Exportar para Excel, do período e dos filtros da tela
+// Agenda geral e Financeiro geral: um botão só, discreto; o formato (PDF ou Excel) é escolhido depois
 function botoesRelatorio(qual) {
-  return `<div class="dupla botoes-rel"><button class="btn claro" type="button" onclick="gerarRelatorio('${qual}','pdf')">Enviar PDF</button>
-    <button class="btn claro" type="button" onclick="gerarRelatorio('${qual}','xlsx')">Exportar para Excel</button></div>`;
+  return `<button class="btn-relatorio" type="button" onclick="escolherFormato('${qual}')">${ICONE_COMPARTILHAR}Enviar relatório desta lista</button>`;
 }
-// Financeiro geral: bloco Notas fiscais (pelo mesmo Período, contado pela data de pagamento)
-function blocoNotasFiscais() {
-  const n = lancamentosNotas().length;
-  return `<details class="cartao bloco-abrir bloco-notas"${blocoNotasAberto ? ' open' : ''} ontoggle="blocoNotasAberto=this.open">
-    <summary><span class="ba-t">Notas fiscais</span><span class="ba-r">${n} ${({ solicitar: 'a solicitar', aguardando: 'aguardando o contador', emitidas: 'emitida(s)', todas: 'no total' })[situacaoNotas]}</span></summary>
-    <div class="corpo-notas">
+function escolherFormato(qual) {
+  const titulo = qual === 'notas' ? 'Enviar ao contador' : 'Enviar relatório';
+  const sub = qual === 'notas' ? TITULOS_SITUACAO_NOTA[situacaoNotas] : 'Com o período e os filtros da tela';
+  abrirFolha(`<h2>${titulo}</h2><p style="margin:0 0 14px;color:var(--texto-sec);font-size:14px">${esc(sub)}</p>
+    <button class="btn" type="button" onclick="this.closest('.veu').remove(); gerarRelatorio('${qual}','pdf')">Enviar PDF</button>
+    <button class="btn claro" type="button" style="margin-top:10px" onclick="this.closest('.veu').remove(); gerarRelatorio('${qual}','xlsx')">Exportar para Excel</button>`, 'Cancelar');
+}
+// Financeiro → aba Notas fiscais (pelo mesmo Período, contado pela data de pagamento)
+function telaNotasFiscais() {
+  const lista = lancamentosNotas();
+  const total = lista.reduce((t, f) => t + valorReal(f.valor), 0);
+  const etq = (f) => f.notaFiscal === 'Sim' ? `<span class="etiqueta" style="background:#e3f5ef;color:#1d7a6d">Emitida${f.notaNumero ? ' nº ' + esc(f.notaNumero) : ''}</span>`
+    : f.notaSolicitada ? `<span class="etiqueta" style="background:#eceef8;color:#4a4f9a">Solicitada ${esc(dataBR(f.notaSolicitada).slice(0, 5))}</span>`
+    : '<span class="etiqueta" style="background:#fdf0dc;color:#9a5b00">A solicitar</span>';
+  return `
+      ${camposPeriodo(filtroFin, 'lerFiltroFin()')}
       ${campoSelect('Situação', 'f-sit-notas', SITUACOES_NOTA, situacaoNotas, 'situacaoNotas=this.value; desenhar()')}
-      <p class="rot-notas">Enviar ao contador</p>
-      <div class="dupla"><button class="btn claro" type="button" onclick="gerarRelatorio('notas','pdf')">PDF</button><button class="btn claro" type="button" onclick="gerarRelatorio('notas','xlsx')">Excel</button></div>
-      ${situacaoNotas === 'solicitar' ? `<button class="btn" type="button" onclick="marcarNotasSolicitadasHojeCel()">Marcar como solicitadas hoje</button>` : ''}
-    </div></details>`;
+      ${lista.length ? `<div class="totais"><div>Notas<b>${lista.length}</b></div><div>Valor total<b>${real(total)}</b></div></div>` : ''}
+      <button class="btn" type="button" onclick="escolherFormato('notas')">${ICONE_COMPARTILHAR}Enviar ao contador</button>
+      ${situacaoNotas === 'solicitar' && lista.length ? `<button class="btn claro" type="button" onclick="marcarNotasSolicitadasHojeCel()">Marcar como solicitadas hoje</button>` : ''}
+      ${lista.length ? `<div class="cartao">${lista.map((f) => `<div class="item-pac"><button class="abrir" onclick="ir('formFinanceiro','${esc(f.id)}')">
+          <span class="n">${esc(nomeDoRegistro(f))}${marcaAvulso(f)}</span><span class="d">Pago em ${esc(dataBR(f.dataPagamento || f.data))} · ${esc(f.valor || '—')}</span></button>${etq(f)}</div>`).join('')}</div>`
+        : `<p class="vazio">${({ solicitar: 'Nenhuma nota a solicitar', aguardando: 'Nenhuma nota aguardando o contador', emitidas: 'Nenhuma nota emitida', todas: 'Nenhuma nota' })[situacaoNotas]} neste período.</p>`}`;
 }
-let blocoNotasAberto = false;
 
 // ---------- gerar e enviar ----------
 // O iPhone só abre o menu de compartilhar logo depois de um toque: o arquivo é montado primeiro e

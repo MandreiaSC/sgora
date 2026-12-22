@@ -136,6 +136,9 @@
   .idade-mini:not(:empty)::before{content:'· ';}
   .link-excluir{align-self:center; display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 12px; margin-top:6px; border:0; background:none; color:#b3261e; font-family:inherit; font-size:14px; font-weight:600;}
   .link-excluir svg{width:16px; height:16px;}
+  .btn-vermelho{align-self:center; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:0 22px; margin-top:14px; border:1.5px solid #c0392b; border-radius:10px; background:#fff; color:#c0392b; font-family:inherit; font-size:15px; font-weight:600;}
+  .btn-vermelho svg{width:17px; height:17px;}
+  .btn-vermelho:active{background:#fbeceb;}
   .conteudo:has(> .barra-salvar){padding-bottom:0; min-height:calc(100dvh - 150px);}
   .conteudo > .barra-salvar{margin-top:auto;}
   .form-dados .barra-salvar{margin-left:-12px; margin-right:-12px; padding-left:12px; padding-right:12px;}
@@ -292,6 +295,10 @@
   .marcar{display:flex; align-items:center; gap:10px; font-size:15px; font-weight:600; color:var(--texto-sec); min-height:40px;}
   .marcar input{width:22px; height:22px; flex:none; accent-color:var(--verde-claro);}
   .botoes-rel .btn{min-height:44px; font-size:15px;}
+  .btn-relatorio{align-self:flex-end; display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0 4px; border:0; background:none; color:var(--verde-escuro); font-family:inherit; font-size:14.5px; font-weight:600; text-decoration:underline; text-underline-offset:3px;}
+  .btn-relatorio svg{width:17px; height:17px;}
+  .abas-fin button{display:inline-flex; align-items:center; justify-content:center; gap:6px;}
+  .cont-aba{min-width:20px; height:20px; padding:0 6px; border-radius:10px; background:#e8952e; color:#fff; font-size:12px; line-height:20px;}
   .bloco-notas .ba-r{white-space:normal;}
   .bloco-notas[open] .ba-r{display:block;}
   .corpo-notas{display:flex; flex-direction:column; gap:10px; padding:12px 14px 14px; border-top:1px solid var(--borda);}
@@ -326,7 +333,6 @@
   .sugestoes button{text-align:left; background:#fff; border:0; border-bottom:1px solid var(--borda); padding:10px 12px; font:inherit; font-size:15px; color:var(--texto); display:flex; flex-direction:column; gap:2px;}
   .sugestoes button:last-child{border-bottom:0;}
   .sugestoes button span{font-size:12.5px; color:var(--texto-sec); font-weight:400;}
-  .visor-img{background:#6f7f7b;}
   .visor-pdf{padding:8px; scrollbar-gutter:stable;}
   .paginas-pdf{margin:0 auto;}
   .paginas-pdf canvas{display:block; width:100%; height:auto; background:#fff; margin:0 0 8px; box-shadow:0 2px 10px rgba(0,0,0,.3);}
@@ -358,9 +364,11 @@
   .item-ficha-foto small{display:block; color:var(--texto-sec); font-size:12.5px;}
   .visor-doc.visor-justo{flex:0 1 auto;}   /* o quadro fica do tamanho da folha (sem sobra cinza); com zoom, cresce até o espaço da tela */
   .pdf-paginas{margin-right:auto; font-size:14px; color:var(--texto-sec);}
-  .visor-img.visor-justo{align-self:center; width:max-content; max-width:100%;}   /* foto: o quadro abraça a foto (sem faixas cinza nos lados)*/
-  .visor-img .caixa-img{min-width:100%; min-height:100%; display:flex; align-items:center; justify-content:center;}
-  .visor-img img{display:block; max-width:none; height:auto; flex:none;}
+  /* foto (0.9.17, pedido da Marcia): sempre centralizada, no maior tamanho que cabe, sobre o branco da janela (sem cinza);
+     a caixa cresce com a foto ampliada (width:max-content) e a margem automática centraliza sem esconder a parte da esquerda */
+  .visor-img{background:transparent;}
+  .visor-img .caixa-img{width:max-content; height:max-content; min-width:100%; min-height:100%; display:flex; padding:6px; box-sizing:border-box;}
+  .visor-img img{display:block; max-width:none; height:auto; flex:none; margin:auto; border-radius:6px; box-shadow:0 2px 14px rgba(0,0,0,.22);}
   .marca-arq{width:24px; height:24px; margin:0 10px; flex:none; accent-color:var(--verde-claro);}
   .fase-faixa{font-weight:700; color:var(--verde-medio) !important;}
   .acoes-ficha .btn{font-size:14px; padding:0 8px; line-height:1.2;}
@@ -883,13 +891,17 @@ async function enviarPendentes() {
 }
 // pergunta simples na folha de baixo: devolve true (sim) ou false (não)
 // texto comum; um trecho entre [[ ]] sai em vermelho e negrito (ex.: paciente e horário já ocupado)
-function perguntar(texto, sim, nao) {
+function perguntar(texto, sim, nao, perigo) {
+  return escolher(texto, [['1', sim, perigo ? 'perigo' : ''], ['0', nao, 'claro']]).then((r) => r === '1');
+}
+// pergunta com 2 ou mais respostas: opcoes = [[valor, rótulo, classe do botão]]; tocar fora não responde
+function escolher(texto, opcoes) {
   return new Promise((ok) => {
     const v = document.createElement('div'); v.className = 'veu';
     const corpo = esc(texto).replace(/\[\[([\s\S]*?)\]\]/g, '<b style="color:#c0392b">$1</b>');
     v.innerHTML = `<div class="folha"><p style="margin:0 0 16px;font-size:16px;white-space:pre-line;color:var(--texto)">${corpo}</p>
-      <button class="btn" data-r="1">${esc(sim)}</button><button class="btn claro" style="margin-top:10px" data-r="0">${esc(nao)}</button></div>`;
-    v.addEventListener('click', (e) => { const b = e.target.closest('button[data-r]'); if (b) { v.remove(); ok(b.dataset.r === '1'); } });
+      ${opcoes.map(([val, rot, cls], i) => `<button class="btn ${cls || ''}"${i ? ' style="margin-top:10px"' : ''} data-r="${esc(val)}">${esc(rot)}</button>`).join('')}</div>`;
+    v.addEventListener('click', (e) => { const b = e.target.closest('button[data-r]'); if (b) { v.remove(); ok(b.dataset.r); } });
     document.body.appendChild(v);
   });
 }
@@ -1077,6 +1089,8 @@ TELAS.ficha = (id) => {
       ${sit !== 'excluido' && n >= 2 && n === nAtual && !anPreench && !exPreench && !cons.length ? `<button class="link-excluir" onclick="excluirFase('${esc(id)}', ${n})">${ICONE.lixo}Excluir a fase ${n}</button>` : ''}
       ${sit === 'alta' ? `<button class="btn" onclick="reativarPaciente('${esc(id)}')">Reativar paciente</button>` : ''}
       ${sit === 'excluido' ? `<button class="btn" onclick="restaurarPaciente('${esc(id)}')">Restaurar paciente</button>` : ''}
+      ${sit !== 'excluido' ? `<button class="btn-vermelho" onclick="enviarParaLixeira('${esc(id)}')">${ICONE.lixo}Enviar para a lixeira</button>`
+        : `<button class="btn-vermelho" onclick="excluirDefinitivamente('${esc(id)}')">${ICONE.lixo}Excluir definitivamente</button>`}
     </div>`;
 };
 // ---------- Alta, reativar, nova fase e restaurar — mesmas regras e textos do notebook
@@ -1146,6 +1160,58 @@ async function restaurarPaciente(id) {
   const { situacaoAnterior, excluidoEm, excluidoPor, ...resto } = p;
   await salvarRegistro('raq_pacientes|' + id, { ...resto, situacao: situacaoAnterior || 'ativo' });
   avisar('Paciente restaurado.'); desenhar();
+}
+// ---------- Lixeira e exclusão definitiva — mesmas regras e textos do notebook
+// (_confirmarMoverParaExcluidos/_moverParaExcluidos, _excluirDefinitivamente/_excluirPacienteCascata) ----------
+// grava várias alterações de uma vez (um envio só ao notebook); v = null é exclusão
+async function gravarVarios(itens) {
+  const em = new Date().toISOString();
+  for (const { k, v } of itens) {
+    const atual = estado.registros.get(k); const pend = estado.pendentes.get(k);
+    const val = v ? { ...v, [N.CAMPO_CARIMBO]: em } : null;
+    estado.pendentes.set(k, { v: val, em, base: pend ? pend.base : (atual && atual.v) || null });
+    estado.registros.set(k, { v: val, em });
+  }
+  G = N.montarGavetas(estado);
+  await A.gravarEstado(chave, estado);
+  enviarPendentes().then((n) => { if (n) A.gravarEstado(chave, estado); redesenharSituacao(); }).catch(() => redesenharSituacao());
+}
+const agendamentosFuturosAtivos = (id) => { const hoje = hojeISO(); return G.raq_agendamentos.filter((a) => a.pacienteId === id && (a.data || '') >= hoje && a.status !== 'Concluída' && a.status !== 'Cancelada'); };
+async function enviarParaLixeira(id) {
+  const p = pacienteDe(id); if (!p || situacao(p) === 'excluido') return;
+  const futuros = agendamentosFuturosAtivos(id);
+  const msg = `Enviar ${p.nome} para a lixeira?` + (futuros.length ? `\n\n${futuros.length} agendamento(s) futuro(s) será(ão) cancelado(s).` : '') + '\n\nNa lixeira, a ficha pode ser restaurada.';
+  if (!(await perguntar(msg, 'Enviar para lixeira', 'Cancelar', true))) return;
+  const itens = [{ k: 'raq_pacientes|' + id, v: { ...p, situacaoAnterior: situacao(p), situacao: 'excluido', excluidoEm: new Date().toISOString(), excluidoPor: quemSou() } }];
+  futuros.forEach((a) => itens.push({ k: 'raq_agendamentos|' + a.id, v: { ...a, status: 'Cancelada', canceladoPorExclusao: true } }));
+  await gravarVarios(itens);
+  filtroPac.sit = 'excluido';
+  pilha.pop(); avisar('Paciente enviado para a lixeira.'); desenhar();
+}
+async function excluirDefinitivamente(id) {
+  const p = pacienteDe(id); if (!p || situacao(p) !== 'excluido') return;
+  if (!(await perguntar(`Excluir definitivamente ${p.nome}?\n\n[[Todos os dados da ficha serão apagados: cadastro, anamnese, exame físico, consultas, agenda e arquivos anexados.]]\n\nEssa ação não pode ser desfeita.`, 'Excluir definitivamente', 'Cancelar', true))) return;
+  const fin = G.raq_financeiro.filter((f) => f.pacienteId === id);
+  let manter = false;
+  if (fin.length) {
+    const r = await escolher(`Há ${fin.length} lançamento(s) financeiro(s) deste paciente. Manter no Financeiro?`, [['manter', 'Manter', ''], ['excluir', 'Excluir junto', 'perigo'], ['cancelar', 'Cancelar', 'claro']]);
+    if (r === 'cancelar' || !r) return;
+    manter = r === 'manter';
+  }
+  const daFicha = (k, g) => k === g + '|' + id || k.startsWith(g + '|' + id + '__f');
+  const itens = [{ k: 'raq_pacientes|' + id, v: null }];
+  for (const k of estado.registros.keys()) if (daFicha(k, 'raq_anamnese') || daFicha(k, 'raq_exame')) itens.push({ k, v: null });
+  const arqs = (G.raq_arquivos_pacientes || {})[id] || [];
+  arqs.forEach((a) => itens.push({ k: 'raq_arquivos_pacientes|' + a.id, v: null }));
+  G.raq_agendamentos.filter((a) => a.pacienteId === id).forEach((a) => itens.push({ k: 'raq_agendamentos|' + a.id, v: null }));
+  G.raq_consultas.filter((c) => c.pacienteId === id).forEach((c) => itens.push({ k: 'raq_consultas|' + c.id, v: null }));
+  // mantidos: continuam no Financeiro geral com o nome do paciente (como um atendimento avulso)
+  fin.forEach((f) => itens.push({ k: 'raq_financeiro|' + f.id, v: manter ? { ...f, pacienteId: null, pacienteNomeAvulso: p.nome || 'Paciente excluído', pacienteExcluido: true, consultaId: null, agendamentoId: null } : null }));
+  const idsArq = new Set(arqs.map((a) => a.id));
+  estado.anexosPendentes = (estado.anexosPendentes || []).filter((x) => !idsArq.has(x.id));
+  arqs.forEach((a) => A.apagarTexto(`anexo_${a.id}_dados`).catch(() => {}));
+  await gravarVarios(itens.filter((it) => estado.registros.has(it.k) || it.v));
+  pilha.pop(); avisar('Paciente excluído definitivamente.'); desenhar();
 }
 // ---------- Dados cadastrais (editar e cadastrar) — campos, opções e máscaras iguais ao notebook (salvarPaciente) ----------
 const OP_SEXO = ['Masculino', 'Feminino'];
@@ -1788,22 +1854,27 @@ function lerFiltroFin() {
   const v = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
   const p = v('f-periodo'); const mudouPeriodo = p !== undefined && p !== filtroFin.periodo;
   Object.assign(filtroFin, { periodo: p ?? filtroFin.periodo, ini: v('f-ini') ?? filtroFin.ini, fim: v('f-fim') ?? filtroFin.fim, pagamento: v('f-pag') ?? filtroFin.pagamento, nota: v('f-nota') ?? filtroFin.nota });
-  if (mudouPeriodo) desenhar(); else listarFinanceiro();
+  if (mudouPeriodo || abaFin === 'notas') desenhar(); else listarFinanceiro();
 }
+// duas abas: Lançamentos (a lista do dia a dia, com o relatório dela) e Notas fiscais (o que vai para o contador)
+let abaFin = 'lancamentos';
 TELAS.financeiro = () => {
+  const aSolicitar = lancamentosNotas('solicitar').length;
+  const aba = (v, t) => `<button class="${abaFin === v ? 'ativo' : ''}" onclick="abaFin='${v}'; desenhar(); window.scrollTo(0,0)">${t}</button>`;
   app.innerHTML = `${topo('Financeiro')}
     <div class="conteudo">
+      <div class="seg abas-fin">${aba('lancamentos', 'Lançamentos')}${aba('notas', `Notas fiscais${aSolicitar ? `<span class="cont-aba">${aSolicitar}</span>` : ''}`)}</div>
+      ${abaFin === 'notas' ? telaNotasFiscais() : `
       <button class="btn" onclick="ir('formFinanceiro', null, null)">${ICONE.mais}Cadastrar lançamento</button>
       <label class="campo campo-filtro">Buscar paciente<input type="search" id="f-busca" placeholder="Nome do paciente..." value="${esc(filtroFin.busca)}" oninput="filtroFin.busca=this.value; buscarDepois(listarFinanceiro)"></label>
       ${camposPeriodo(filtroFin, 'lerFiltroFin()')}
       <div class="dupla">${campoSelect('Pagamento', 'f-pag', OPCOES_PAGAMENTO, filtroFin.pagamento, 'lerFiltroFin()')}${campoSelect('Nota fiscal', 'f-nota', OPCOES_NOTA, filtroFin.nota, 'lerFiltroFin()')}</div>
-      ${botoesRelatorio('financeiro')}
-      ${blocoNotasFiscais()}
       <div class="totais" id="totais-fin"></div>
+      ${botoesRelatorio('financeiro')}
       <div class="cab-lista"><b id="titulo-lista"></b><button class="ordem" onclick="filtroFin.desc=!filtroFin.desc; listarFinanceiro()" id="btn-ordem"></button></div>
-      <div id="lista-fin" class="cartao"></div>
+      <div id="lista-fin" class="cartao"></div>`}
     </div>`;
-  listarFinanceiro();
+  if (abaFin === 'lancamentos') listarFinanceiro();
 };
 // totais: com filtro de pagamento, só o da situação escolhida; sem filtro, recebido e pendente (+ abonado, se houver)
 function totaisHtml(lista, filtroPagamento) {
@@ -2257,23 +2328,21 @@ function verImagem(src, titulo, botoesExtras = '') {
     ${botoesExtras}<button class="btn claro" style="margin-top:12px" onclick="this.closest('.veu').remove()">Fechar</button></div>`;
   document.body.appendChild(v);
   const visor = v.querySelector('#visor-img'), img = v.querySelector('#img-ampliada');
-  // 100% = a foto INTEIRA na tela (deitada ou em pé); o quadro encolhe até a foto (sem sobra cinza)
+  // 100% = a foto INTEIRA, no maior tamanho que cabe, centralizada no espaço livre (deitada ou em pé)
   img.onload = () => {
     _zoomImg = { z: 1, visor, img, base: medirBaseImagem(visor, img), foto: true };
-    visor.classList.add('visor-justo');
     aplicarZoomImg(1, 0, 0);
   };
   img.src = src;
   ligarPinca(visor, () => _zoomImg && _zoomImg.z, aplicarZoomImg);
 }
 
-// espaço livre do quadro (medido sem o "justo", quando ele ocupa toda a sobra da tela) e tamanho da foto inteira nele
+// largura da foto inteira no espaço livre do quadro (descontando a margem de 6 px de cada lado)
 function medirBaseImagem(visor, img) {
-  const justo = visor.classList.contains('visor-justo');
-  if (justo) visor.classList.remove('visor-justo');
   const proporcao = (img.naturalWidth || 1) / (img.naturalHeight || 1);
-  const base = Math.max(40, Math.min(visor.clientWidth, (visor.clientHeight - 6) * proporcao));
-  if (justo) visor.classList.add('visor-justo');
+  const antes = img.style.width; img.style.width = '1px';   // mede sem barras de rolagem da foto grande
+  const base = Math.max(40, Math.min(visor.clientWidth - 12, (visor.clientHeight - 12) * proporcao));
+  img.style.width = antes;
   return base;
 }
 // celular girado: o documento, a foto ou o PDF aberto se ajusta à nova largura (mantendo o zoom escolhido)
@@ -2348,14 +2417,24 @@ async function verPdf(blob, titulo, botoesExtras = '') {
 // dois dedos dentro do quadro (documento, foto, PDF, relatório): só o conteúdo amplia; a tela do programa fica parada
 function ligarPinca(visor, zAtual, aplicar) {
   const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  // 0.9.17: o ponto do conteúdo que estava entre os dedos no começo fica sempre entre os dedos (ampliar e arrastar
+  // com os dois dedos ao mesmo tempo); a posição é guardada como fração do conteúdo, que vale em qualquer tamanho
+  const meio = (t) => { const r = visor.getBoundingClientRect(); return { x: (t[0].clientX + t[1].clientX) / 2 - r.left, y: (t[0].clientY + t[1].clientY) / 2 - r.top }; };
   let pinca = null;
   visor.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 2 || !zAtual()) return;
-    const r = visor.getBoundingClientRect();
-    pinca = { d: dist(e.touches) || 1, z: zAtual(), cx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top };
+    const m = meio(e.touches);
+    pinca = { d: dist(e.touches) || 1, z: zAtual(),
+      fx: (visor.scrollLeft + m.x) / (visor.scrollWidth || 1), fy: (visor.scrollTop + m.y) / (visor.scrollHeight || 1) };
     e.preventDefault();
   }, { passive: false });
-  visor.addEventListener('touchmove', (e) => { if (pinca && e.touches.length === 2) { e.preventDefault(); aplicar(pinca.z * dist(e.touches) / pinca.d, pinca.cx, pinca.cy); } }, { passive: false });
+  visor.addEventListener('touchmove', (e) => {
+    if (!pinca || e.touches.length !== 2) return;
+    e.preventDefault();
+    const m = meio(e.touches);
+    aplicar(pinca.z * dist(e.touches) / pinca.d, m.x, m.y);
+    visor.scrollLeft = pinca.fx * visor.scrollWidth - m.x; visor.scrollTop = pinca.fy * visor.scrollHeight - m.y;
+  }, { passive: false });
   visor.addEventListener('touchend', (e) => { if (e.touches.length < 2) pinca = null; });
   visor.addEventListener('touchcancel', () => { pinca = null; });
 }
@@ -2974,7 +3053,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.16</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.18</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
