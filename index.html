@@ -250,6 +250,15 @@
   .zoom-doc button{width:44px; height:38px; border:1.5px solid var(--borda); border-radius:10px; background:#fff; color:var(--verde); font-size:21px; font-weight:600; font-family:inherit;}
   .zoom-doc span{min-width:50px; text-align:center; font-size:14px; color:var(--texto-sec);}
   .visor-doc{flex:1 1 auto; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y; border-radius:10px; background:#6f7f7b;}
+  .folha-doc{padding-left:calc(env(safe-area-inset-left) + 14px); padding-right:calc(env(safe-area-inset-right) + 14px);}
+  /* celular deitado: título, zoom e botões mais baixos, para sobrar espaço para o documento */
+  @media (orientation:landscape) and (max-height:520px){
+    .folha-doc{padding-top:calc(env(safe-area-inset-top) + 6px); padding-bottom:calc(env(safe-area-inset-bottom) + 6px);}
+    .folha-doc h2{font-size:16px; margin:0 0 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+    .folha-doc .zoom-doc{margin:0 0 4px;}
+    .folha-doc .zoom-doc button{height:32px;}
+    .folha-doc > .btn{height:36px; min-height:36px; margin-top:5px !important;}
+  }
   .visor-escala{position:relative; overflow:hidden;}
   .visor-escala iframe{position:absolute; left:0; top:0; border:0; transform-origin:0 0; pointer-events:none; background:#6f7f7b;}
   .totais{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px;}
@@ -349,7 +358,7 @@
   .item-ficha-foto small{display:block; color:var(--texto-sec); font-size:12.5px;}
   .visor-doc.visor-justo{flex:0 1 auto;}   /* o quadro fica do tamanho da folha (sem sobra cinza); com zoom, cresce até o espaço da tela */
   .pdf-paginas{margin-right:auto; font-size:14px; color:var(--texto-sec);}
-  .visor-img{scrollbar-gutter:stable;}
+  .visor-img.visor-justo{align-self:center; width:max-content; max-width:100%;}   /* foto: o quadro abraça a foto (sem faixas cinza nos lados)*/
   .visor-img .caixa-img{min-width:100%; min-height:100%; display:flex; align-items:center; justify-content:center;}
   .visor-img img{display:block; max-width:none; height:auto; flex:none;}
   .marca-arq{width:24px; height:24px; margin:0 10px; flex:none; accent-color:var(--verde-claro);}
@@ -378,6 +387,7 @@
 <script src="planilha.js"></script>
 <script src="relatorios.js"></script>
 <script src="documentos_pdf.js"></script>
+<script src="ficha_pdf.js"></script>
 <script>
 'use strict';
 // ====================== estado ======================
@@ -1061,7 +1071,7 @@ TELAS.ficha = (id) => {
         ${bt(`ir('agendaFicha','${esc(id)}')`, 'Ag', 'Agenda', prox ? `Próxima ${ddmm(prox.data)}` : 'Sem agendamento')}
         ${bt(`ir('arquivos','${esc(id)}')`, 'Ar', 'Arquivos anexados', nArq ? plural(nArq, 'arquivo', 'arquivos') : 'Nenhum')}
         ${bt(`ir('documentos','${esc(id)}')`, 'Do', 'Documentos avulsos', nDocs ? plural(nDocs, 'cópia guardada', 'cópias guardadas') : 'Encaminhamento, atestado...')}
-        ${bt(`ir('embreve','Exportar ficha')`, 'PDF', 'Exportar ficha', 'Na próxima versão')}
+        ${bt(`ir('exportarFicha','${esc(id)}')`, 'PDF', 'Exportar ficha', fs.length > 1 ? 'Escolha as fases e as consultas' : 'PDF da ficha completa')}
       </div>
       ${sit === 'ativo' ? `<div class="dupla acoes-ficha"><button class="btn medio" onclick="altaPaciente('${esc(id)}')">Alta fisioterapêutica</button><button class="btn claro" onclick="novaFase('${esc(id)}')">Nova fase de tratamento</button></div>` : ''}
       ${sit !== 'excluido' && n >= 2 && n === nAtual && !anPreench && !exPreench && !cons.length ? `<button class="link-excluir" onclick="excluirFase('${esc(id)}', ${n})">${ICONE.lixo}Excluir a fase ${n}</button>` : ''}
@@ -2247,15 +2257,40 @@ function verImagem(src, titulo, botoesExtras = '') {
     ${botoesExtras}<button class="btn claro" style="margin-top:12px" onclick="this.closest('.veu').remove()">Fechar</button></div>`;
   document.body.appendChild(v);
   const visor = v.querySelector('#visor-img'), img = v.querySelector('#img-ampliada');
-  // 100% = a foto INTEIRA na tela (deitada ou em pé), centralizada
+  // 100% = a foto INTEIRA na tela (deitada ou em pé); o quadro encolhe até a foto (sem sobra cinza)
   img.onload = () => {
-    const proporcao = (img.naturalWidth || 1) / (img.naturalHeight || 1);
-    const base = Math.min(visor.clientWidth, visor.clientHeight * proporcao);
-    _zoomImg = { z: 1, visor, img, base }; aplicarZoomImg(1, 0, 0);
+    _zoomImg = { z: 1, visor, img, base: medirBaseImagem(visor, img), foto: true };
+    visor.classList.add('visor-justo');
+    aplicarZoomImg(1, 0, 0);
   };
   img.src = src;
   ligarPinca(visor, () => _zoomImg && _zoomImg.z, aplicarZoomImg);
 }
+
+// espaço livre do quadro (medido sem o "justo", quando ele ocupa toda a sobra da tela) e tamanho da foto inteira nele
+function medirBaseImagem(visor, img) {
+  const justo = visor.classList.contains('visor-justo');
+  if (justo) visor.classList.remove('visor-justo');
+  const proporcao = (img.naturalWidth || 1) / (img.naturalHeight || 1);
+  const base = Math.max(40, Math.min(visor.clientWidth, (visor.clientHeight - 6) * proporcao));
+  if (justo) visor.classList.add('visor-justo');
+  return base;
+}
+// celular girado: o documento, a foto ou o PDF aberto se ajusta à nova largura (mantendo o zoom escolhido)
+let _giroVisor = null;
+function reajustarVisorAberto() {
+  if (_zoomDoc && document.body.contains(_zoomDoc.visor)) {
+    _zoomDoc.base = _zoomDoc.visor.clientWidth / DOC_L; aplicarZoomDoc(_zoomDoc.z, 0, 0);
+  }
+  const d = _zoomImg;
+  if (d && document.body.contains(d.visor)) {
+    if (d.foto) d.base = medirBaseImagem(d.visor, d.img);
+    else d.base = d.visor.clientWidth - 16;   // PDF: a folha ocupa a largura
+    aplicarZoomImg(d.z, 0, 0);
+  }
+}
+window.addEventListener('resize', () => { clearTimeout(_giroVisor); _giroVisor = setTimeout(reajustarVisorAberto, 200); });
+window.addEventListener('orientationchange', () => { clearTimeout(_giroVisor); _giroVisor = setTimeout(reajustarVisorAberto, 350); });
 
 function aplicarZoomImg(z, cx, cy) {
   const d = _zoomImg; if (!d) return;
@@ -2939,7 +2974,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.14</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.16</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
@@ -3042,6 +3077,139 @@ document.addEventListener('input', (e) => { if (e.target && e.target.tagName ===
 document.addEventListener('focusout', (e) => { if (e.target && e.target.tagName === 'TEXTAREA') setTimeout(() => { if (document.activeElement !== e.target) fecharSugestoesTermos(); }, 200); });
 function alternarSugestoesCel() { localStorage.setItem('sgora_sugestoes', sugestoesLigadas() ? 'nao' : 'sim'); mostrarChaveSug(); }
 function mostrarChaveSug() { const c = document.getElementById('chave-sug'); if (!c) return; const l = sugestoesLigadas(); c.textContent = l ? 'Ligado' : 'Desligado'; c.classList.toggle('ligado', l); }
+
+// ---------- Exportar ficha: PDF da ficha completa (igual à "Imprimir ficha do paciente" do notebook) ----------
+// Escolhe as fases (com mais de uma) e as consultas que entram; o PDF é montado no aparelho (ficha_pdf.js).
+let exportFicha = null;   // { pid, fases: [n], fora: Set(ids de consultas desmarcadas) }
+function estadoExportFicha(pid) {
+  const p = pacienteDe(pid) || {};
+  if (!exportFicha || exportFicha.pid !== pid) exportFicha = { pid, fases: [faseFicha[pid] || faseAtual(p)], fora: new Set() };
+  return exportFicha;
+}
+TELAS.exportarFicha = (id) => {
+  const p = pacienteDe(id) || {};
+  const st = estadoExportFicha(id), fs = fases(p).map((f) => f.numero).sort((a, b) => a - b);
+  const cons = G.raq_consultas.filter((c) => c.pacienteId === id && st.fases.includes(faseDaConsulta(c))).sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+  const marcadas = cons.filter((c) => !st.fora.has(c.id)).length;
+  const caixa = (marcada, aoMudar, texto, sub) => `<label class="item-ficha-foto"><input type="checkbox" ${marcada ? 'checked' : ''} onchange="${aoMudar}"><span>${esc(texto)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
+  app.innerHTML = `${topo('Exportar ficha')}${faixaDoPaciente(id)}
+    <div class="conteudo">
+      ${fs.length > 1 ? `<section class="cartao sec-form"><p class="sf-t">Fases</p>
+        ${fs.map((n) => { const f = fases(p).find((x) => x.numero === n) || {}; const q = anamneseDaFase(id, n).queixaPrincipal || '';
+          return caixa(st.fases.includes(n), `alternarFaseExport(${n})`, `Fase ${n}${n === faseAtual(p) ? ' (atual)' : ''}${q ? ' — ' + (q.length > 40 ? q.slice(0, 40) + '…' : q) : ''}`, f.inicio ? 'Início em ' + dataBR(f.inicio) : ''); }).join('')}</section>` : ''}
+      <section class="cartao sec-form"><p class="sf-t">Consultas (${marcadas} de ${cons.length})</p>
+        ${cons.length ? `<div class="dupla" style="margin:0 0 6px"><button class="btn claro" type="button" onclick="marcarConsultasExport(true)">Marcar todas</button><button class="btn claro" type="button" onclick="marcarConsultasExport(false)">Desmarcar todas</button></div>
+          ${cons.map((c) => caixa(!st.fora.has(c.id), `alternarConsultaExport('${esc(c.id)}')`, dataBR(c.data) + (fs.length > 1 ? ' · Fase ' + faseDaConsulta(c) : ''), String(c.tratamento || c.evolucao || '').slice(0, 60))).join('')}`
+          : '<p class="vazio" style="margin:6px 0">Nenhuma consulta nesta fase.</p>'}
+      </section>
+      <button class="btn" type="button" id="btn-gerar-ficha" onclick="gerarFichaCel('${esc(id)}')">Gerar PDF da ficha</button>
+    </div>`;
+};
+function alternarFaseExport(n) {
+  const st = exportFicha; if (!st) return;
+  st.fases = st.fases.includes(n) ? st.fases.filter((x) => x !== n) : [...st.fases, n].sort((a, b) => a - b);
+  desenhar();
+}
+function alternarConsultaExport(cid) { const st = exportFicha; if (!st) return; if (st.fora.has(cid)) st.fora.delete(cid); else st.fora.add(cid); desenhar(); }
+function marcarConsultasExport(todas) {
+  const st = exportFicha; if (!st) return;
+  const ids = G.raq_consultas.filter((c) => c.pacienteId === st.pid && st.fases.includes(faseDaConsulta(c))).map((c) => c.id);
+  ids.forEach((i) => (todas ? st.fora.delete(i) : st.fora.add(i))); desenhar();
+}
+// altas que pertencem a uma fase (igual ao _altasDaFase do notebook)
+function altasDaFase(p, numero) {
+  const fs = fases(p).slice().sort((a, b) => a.numero - b.numero);
+  const naData = (data) => { let n = fs[0] ? fs[0].numero : 1; fs.forEach((f) => { if (f.inicio && f.inicio <= data) n = f.numero; }); return n; };
+  return ((p && p.altas) || []).filter((a) => a.data && (a.fase || naData(a.data)) === numero);
+}
+// figura da cadeia lesional com as marcações, desenhada como no gerarImagemComMarcadores do notebook
+const _figCadeia = {};
+function carregarFigCadeia(lado) {
+  if (!_figCadeia[lado]) _figCadeia[lado] = new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => { _figCadeia[lado] = null; erro(new Error('figura')); }; i.src = `cadeia_${lado}.png`; });
+  return _figCadeia[lado];
+}
+async function figuraComMarcas(lado, pontos) {
+  const img = await carregarFigCadeia(lado);
+  const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, w, h);
+  const raio = Math.max(w, h) * 0.009, esp = Math.max(w, h) * 0.004;
+  (pontos || []).forEach((p) => {
+    const tipo = p.tipo || 'ponto'; ctx.strokeStyle = '#c0392b'; ctx.fillStyle = '#c0392b';
+    if (tipo === 'circulo') { ctx.beginPath(); ctx.lineWidth = esp; ctx.arc(p.x / 100 * w, p.y / 100 * h, p.r / 100 * w, 0, Math.PI * 2); ctx.stroke(); return; }
+    if (tipo === 'seta') {
+      const x1 = p.x1 / 100 * w, y1 = p.y1 / 100 * h, x2 = p.x2 / 100 * w, y2 = p.y2 / 100 * h, ang = Math.atan2(y2 - y1, x2 - x1), cab = esp * 4.2;
+      ctx.beginPath(); ctx.lineWidth = esp; ctx.lineCap = 'round'; ctx.moveTo(x1, y1); ctx.lineTo(x2 - cab * 0.8 * Math.cos(ang), y2 - cab * 0.8 * Math.sin(ang)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - cab * Math.cos(ang - 0.45), y2 - cab * Math.sin(ang - 0.45)); ctx.lineTo(x2 - cab * Math.cos(ang + 0.45), y2 - cab * Math.sin(ang + 0.45)); ctx.closePath(); ctx.fill(); return;
+    }
+    ctx.beginPath(); ctx.arc(p.x / 100 * w, p.y / 100 * h, raio, 0, Math.PI * 2); ctx.fillStyle = '#c0392b'; ctx.fill(); ctx.lineWidth = raio * 0.3; ctx.strokeStyle = '#fff'; ctx.stroke();
+  });
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+const MESES_EXT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+function idadeAnosMeses(nasc) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(nasc || '')); if (!m) return '—';
+  const h = new Date(); let anos = h.getFullYear() - Number(m[1]), meses = h.getMonth() + 1 - Number(m[2]);
+  if (h.getDate() < Number(m[3])) meses--; if (meses < 0) { anos--; meses += 12; }
+  return `${anos} ano(s) e ${meses} mes(es)`;
+}
+// junta os dados da ficha (mesmos campos e textos do _gerarHtmlFichaPaciente do notebook)
+async function dadosDaFicha(pid, numeros, consultasIds, assinatura) {
+  const p = pacienteDe(pid) || {};
+  const todas = fases(p);
+  const sim = (v, extra) => (v || 'Não') + (v === 'Sim' ? extra : '');
+  const fs = [];
+  for (const numero of numeros) {
+    const an = G.raq_anamnese[chaveFase(pid, numero)] || {}, ex = G.raq_exame[chaveFase(pid, numero)] || {};
+    const sessoes = G.raq_consultas.filter((c) => c.pacienteId === pid && consultasIds.has(c.id) && faseDaConsulta(c) === numero).sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+    const df = todas.find((f) => f.numero === numero) || {};
+    const q = String(an.queixaPrincipal || '').trim();
+    const mc = ex.marcadoresCadeia || {};
+    let desenho = null; if (ex.desenhoLivre) { try { desenho = dataUrlParaBlob(ex.desenhoLivre); desenho = desenho ? new Uint8Array(await desenho.arrayBuffer()) : null; } catch (e) { desenho = null; } }
+    fs.push({
+      titulo: todas.length > 1 ? `Fase ${numero}${q ? ' — ' + (q.length > 40 ? q.slice(0, 40) + '…' : q) : ''}` : '',
+      inicio: todas.length > 1 && df.inicio ? dataBR(df.inicio) : '',
+      anamnese: an, exame: ex,
+      habitos: [['Bebida alcoólica', sim(an.alcool, ' — ' + (an.alcoolFrequencia || ''))], ['Fumo', sim(an.fumo, ' — ' + (an.fumoFrequencia || ''))],
+        ['Atividade física', sim(an.atividade, ` — ${an.atividadeQual || ''} (${an.atividadeVezes || '—'}x/semana)`)],
+        ['Distúrbios viscerais', sim(an.circulatorios, ' — ' + (an.circulatoriosQual || ''))], ['Distúrbios cranianos', sim(an.cranianos, ' — ' + (an.cranianosQual || ''))],
+        ['Distúrbios emocionais', sim(an.emocionais, ' — ' + (an.emocionaisQual || ''))]],
+      figFrente: await figuraComMarcas('frente', mc.frente), figCostas: await figuraComMarcas('costas', mc.costas), desenho,
+      sessoes: sessoes.map((s, i) => ({ cabeca: `Data: ${dataBR(s.data)} — Atendimento nº ${i + 1}`, tratamento: s.tratamento, evolucao: s.evolucao, observacoes: s.observacoes })),
+      altas: altasDaFase(p, numero).map((a) => `Alta fisioterapêutica em ${dataBR(a.data)}${a.observacoes ? ' — ' + a.observacoes : ''}`),
+    });
+  }
+  const hoje = new Date();
+  let logo = null; try { logo = new Uint8Array(await (await fetch('logo_relatorio.png')).arrayBuffer()); } catch (e) { logo = null; }
+  return {
+    paciente: { nome: p.nome, sexo: p.sexo, dataCadastro: dataBR(p.dataCadastro) },
+    camposCadastrais: [['Data de nascimento', p.nascimento ? dataBR(p.nascimento) : '—'], ['Idade', p.nascimento ? idadeAnosMeses(p.nascimento) : '—'], ['Sexo', p.sexo], ['Naturalidade', p.naturalidade],
+      ['Estado civil', p.estadoCivil], ['Escolaridade', p.escolaridade], ['Profissão', p.profissao], ['Identidade', p.identidade], ['CPF', p.cpf], ['E-mail', p.email], ['Telefone', p.telefone], ['Celular', p.celular]],
+    endereco: [p.logradouro, p.bairro, p.cidade, p.estado, p.cep].filter(Boolean).join(', '),
+    linhasSlump: LINHAS_SLUMP, linhasPlexo: LINHAS_PLEXO,
+    fases: fs, logo, assinatura,
+    dataExtenso: `${String(hoje.getDate()).padStart(2, '0')} de ${MESES_EXT[hoje.getMonth()]} de ${hoje.getFullYear()}`,
+  };
+}
+let _fichaPronta = null;
+async function gerarFichaCel(pid) {
+  const st = estadoExportFicha(pid), p = pacienteDe(pid); if (!p) return;
+  if (!st.fases.length) { avisar('Marque ao menos uma fase para exportar.'); return; }
+  const rec = await recursosDocumentos();
+  if (!rec || !rec.imagens || !rec.imagens.ASSINATURA_IMPRESSAO_B64) { avisar('A aparência dos documentos ainda não chegou do notebook. Abra o SGO_RA no notebook com internet e tente de novo.'); return; }
+  if (!(await perguntar('O arquivo não é criptografado. Guarde-o em local seguro.\n\nDeseja continuar?', 'Continuar', 'Cancelar'))) return;
+  avisar('Montando a ficha...');
+  const ids = new Set(G.raq_consultas.filter((c) => c.pacienteId === pid && !st.fora.has(c.id)).map((c) => c.id));
+  let bytes;
+  try { bytes = await window.gerarFichaPDF(await dadosDaFicha(pid, st.fases, ids, rec.imagens.ASSINATURA_IMPRESSAO_B64)); }
+  catch (e) { console.warn(e); avisar('Não foi possível montar a ficha.'); return; }
+  const nomeArq = 'ficha_' + String(p.nome || 'paciente').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') + '_' + hojeISO() + '.pdf';
+  _fichaPronta = new File([bytes], nomeArq, { type: 'application/pdf' });
+  try {
+    await verPdf(new Blob([bytes], { type: 'application/pdf' }), 'Ficha de ' + (p.nome || ''),
+      `<button class="btn" id="btn-enviar-ficha" style="margin-top:12px" onclick="compartilharArquivos([_fichaPronta])">${ICONE_COMPARTILHAR}Enviar PDF</button>`);
+  } catch (e) { avisar('Não foi possível mostrar a ficha.'); }
+}
 
 TELAS.embreve = (titulo) => {
   app.innerHTML = `${topo(titulo)}<div class="conteudo"><p class="vazio">Esta parte chega na próxima versão do celular.</p></div>`;
