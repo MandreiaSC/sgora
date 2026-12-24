@@ -143,63 +143,54 @@
     if (secoes.length) {
       for (const [, s] of secoes) for (const f of s.fotos) f.img = await pdf.embedJpg(f.bytes);
       const folhas = pdf.getPages();
-      const Y_NOME = 190, TOPO = 202, GAP = 16, LCOL = (LARG - GAP) / 2, LUNICA = 300;
-      limite = LIMITE - 32;              // nas folhas de fotos, a assinatura fica mais longe do rodapé
-      const ABAIXO = 14 + 12, CAB = 14 + 24, ASSIN = 24 + 18 + aA + 44;
-      const linhasTexto = (t) => (t ? quebrar(limpar(times, t), times, TAM, LARG).length : 0);
-      const linhasFotos = (s) => Math.ceil(s.fotos.length / 2);
-      const fixo = secoes.reduce((t, [, s]) => t + CAB + linhasTexto(s.comentario) * ENTRE + 6 + linhasFotos(s) * ABAIXO, 0) + ASSIN;
-      const nLinhas = secoes.reduce((t, [, s]) => t + linhasFotos(s), 0);
-      const ultimaSecao = secoes.length - 1;
-      const ensaiar = (h) => {
-        let usadas = 1, yy = TOPO;
-        const caber = (alt) => { if (yy + alt > limite) { usadas++; yy = TOPO; } };
-        secoes.forEach(([, s], n) => {
-          caber(CAB + Math.min(linhasTexto(s.comentario), 2) * ENTRE + 6 + h + ABAIXO + (n === ultimaSecao && s.fotos.length <= 2 ? ASSIN : 0)); yy += CAB;
-          for (let k = 0; k < linhasTexto(s.comentario); k++) { caber(ENTRE); yy += ENTRE; }
-          yy += 6;
-          const nl = linhasFotos(s);
-          for (let i = 0; i < nl; i++) { caber(h + ABAIXO + (n === ultimaSecao && i === nl - 1 ? ASSIN : 0)); yy += h + ABAIXO; }
-        });
-        return usadas;
-      };
-      let hFoto = (limite - TOPO - fixo) / nLinhas;
-      if (hFoto >= 100) hFoto = Math.min(hFoto, 210);
-      else {
-        let melhor = 160, menos = ensaiar(160);
-        for (let h = 155; h >= 100; h -= 5) { const f = ensaiar(h); if (f < menos) { menos = f; melhor = h; } }
-        hFoto = melhor;
-      }
+      // FOLHAS DE FOTOS (refeito em 23/12, igual ao Documentos RA): sem moldura, cada parte numa folha nova,
+      // até 4 fotos por folha (1 = centralizada e grande; 2 = dividindo a linha; 3 ou 4 = ocupando a folha).
+      const Y_NOME = 190, TOPO = 202, GAP = 14, DATA = 16, LCOL = (LARG - GAP) / 2;
+      limite = LIMITE - 4;
       virarPagina = () => {
         novaPagina(TOPO); folhas.push(pg);
         escrever('Nome:', 41, Y_NOME, timesB);
         escrever(limpar(times, d.nome), 41 + timesB.widthOfTextAtSize('Nome: ', TAM), Y_NOME);
       };
-      virarPagina();
-      const moldura = (f, x, topo, w, h) => {
-        const pad = 4, e = Math.min((w - 2 * pad) / f.img.width, (h - 2 * pad) / f.img.height);
-        const iw = f.img.width * e, ih = f.img.height * e;
-        const fw = iw + 2 * pad, fh = ih + 2 * pad, fx = x + (w - fw) / 2, base = H - (topo + h);
-        pg.drawRectangle({ x: fx, y: base, width: fw, height: fh, color: rgb(0.70, 0.78, 0.76) });
-        pg.drawRectangle({ x: fx + 0.6, y: base + 0.6, width: fw - 1.2, height: fh - 1.2, color: rgb(1, 1, 1) });
-        pg.drawImage(f.img, { x: fx + pad, y: base + pad, width: iw, height: ih });
-        if (f.data) { const t = limpar(times, f.data); escrever(t, x + (w - times.widthOfTextAtSize(t, 10)) / 2, topo + h + 12, times, 10); }
-      };
-      for (const [n, [titulo, s]] of secoes.entries()) {
-        garantir(CAB + Math.min(linhasTexto(s.comentario), 2) * ENTRE + 6 + hFoto + ABAIXO + (n === ultimaSecao && s.fotos.length <= 2 ? ASSIN : 0));
-        y += 14; centro(titulo, y + 10, timesB); y += 24;
-        if (s.comentario) corpo(s.comentario);
-        y += 6;
-        for (let i = 0; i < s.fotos.length; i += 2) {
-          const par = s.fotos.slice(i, i + 2);
-          const ultima = n === ultimaSecao && i + 2 >= s.fotos.length;
-          garantir(hFoto + ABAIXO + (ultima ? ASSIN : 0));
-          if (par.length === 1) { const w = s.fotos.length === 1 ? LUNICA : LCOL; moldura(par[0], (W - w) / 2, y, w, hFoto); }
-          else par.forEach((f, j) => moldura(f, X + j * (LCOL + GAP), y, LCOL, hFoto));
-          y += hFoto + ABAIXO;
+      // A assinatura fica no fim da ÚLTIMA folha de fotos, junto com elas (nunca sozinha — regra da Marcia, 23/12):
+      // essa folha reserva o espaço da assinatura. Para o inicial e o atual poderem ser comparados, folhas com a mesma
+      // quantidade de fotos usam o mesmo tamanho (o menor entre elas).
+      const ASSIN = 10 + 18 + aA + 44 + 30;   // data e assinatura + folga até o rodapé
+      const temData = (r) => r.some((f) => f.data);
+      const linhasDe = (g) => (g.length <= 2 ? [g] : [g.slice(0, 2), g.slice(2)]);
+      const plano = [];
+      secoes.forEach(([titulo, s], n) => {
+        for (let i = 0; i < s.fotos.length; i += 4) {
+          const grupo = s.fotos.slice(i, i + 4), linhas = linhasDe(grupo);
+          const ultima = n === secoes.length - 1 && i + 4 >= s.fotos.length;
+          const y0 = TOPO + 14 + 24 + (!i && s.comentario ? quebrar(limpar(times, s.comentario), times, TAM, LARG).length * ENTRE : 0) + 8;
+          const livre = limite - y0 - (ultima ? ASSIN : 0) - linhas.reduce((t, r) => t + (temData(r) ? DATA : 0), 0) - (linhas.length - 1) * GAP;
+          // tamanho máximo de cada foto: grande, mas sem exagero (elegância)
+          plano.push({ titulo, s, i, grupo, linhas, h: Math.min(livre / linhas.length, grupo.length === 1 ? 430 : grupo.length === 2 ? 340 : 290) });
+        }
+      });
+      plano.forEach((p) => { p.h = Math.min(...plano.filter((q) => q.grupo.length === p.grupo.length).map((q) => q.h)); });
+      for (const { titulo, s, i, grupo, linhas, h: hMax } of plano) {
+        {
+          virarPagina();
+          y += 14; centro(i ? titulo + ' (continuação)' : titulo, y + 10, timesB); y += 24;
+          if (!i && s.comentario) corpo(s.comentario);
+          y += 8;
+          for (const r of linhas) {
+            const wMax = grupo.length === 1 ? 400 : LCOL;
+            const tam = r.map((f) => { const e = Math.min(wMax / f.img.width, hMax / f.img.height); return [f.img.width * e, f.img.height * e]; });
+            const hLinha = Math.max(...tam.map((t) => t[1]));
+            r.forEach((f, j) => {
+              const [iw, ih] = tam[j];
+              const cx = r.length === 1 ? W / 2 : X + j * (LCOL + GAP) + LCOL / 2;
+              pg.drawImage(f.img, { x: cx - iw / 2, y: H - (y + hLinha), width: iw, height: ih });
+              if (f.data) { const t = limpar(times, f.data); escrever(t, cx - times.widthOfTextAtSize(t, 10) / 2, y + hLinha + 12, times, 10); }
+            });
+            y += hLinha + (temData(r) ? DATA : 0) + GAP;
+          }
         }
       }
-      assinatura(24);
+      assinatura(10);
       const total = folhas.length;
       folhas.forEach((folha, i) => {
         const t = `Página ${i + 1} de ${total}`;

@@ -17,7 +17,12 @@
     --fundo:#f4f8f7; --borda:#d3e8e3; --texto:#1c2b29; --texto-sec:#5c7570; --texto-ter:#8a9c98; --sombra:0 2px 10px rgba(15,76,70,0.12);
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
-  html,body{margin:0; background:var(--fundo); color:var(--texto); font-family:'Segoe UI', -apple-system, Roboto, sans-serif; touch-action:manipulation;}
+  html,body{margin:0; background:var(--fundo); color:var(--texto); font-family:'Segoe UI', -apple-system, Roboto, sans-serif; touch-action:manipulation; overscroll-behavior-y:none;}
+  /* parte de cima fixa (verde + busca/abas): a lista corre por baixo dela (pedido da Marcia, 23/12) */
+  .fixo-topo{position:sticky; top:0; z-index:6; background:var(--fundo);}
+  .fixo-topo .topo{position:static;}
+  .fixo-topo .barra-fixa{padding:12px 16px 8px; display:flex; flex-direction:column; gap:10px; box-shadow:0 6px 8px -8px rgba(15,76,70,.35);}
+  .fim-lista{text-align:center; font-size:12.5px; color:var(--texto-ter); padding:6px 0 2px;}
   body{min-height:100vh;}
   button{font-family:inherit;}
   a{color:var(--verde-medio);}
@@ -238,6 +243,11 @@
   .veu-cheio{align-items:stretch;}
   .folha-cheia{max-height:100vh; height:100%; border-radius:0; padding-top:calc(env(safe-area-inset-top) + 14px);}
   .ampliado svg, .ampliado .img-desenho{width:100%; max-width:none; height:auto;}
+  .com-limpar{position:relative; display:block;}
+  .com-limpar input{padding-right:46px;}
+  .com-limpar input::-webkit-search-cancel-button{display:none; -webkit-appearance:none;}
+  .limpar-busca{position:absolute; right:4px; top:50%; transform:translateY(-50%); width:38px; height:38px; border:0; border-radius:50%; background:var(--menta-claro); color:var(--verde); font-size:24px; line-height:1; display:flex; align-items:center; justify-content:center; padding:0;}
+  .limpar-busca[hidden]{display:none;}
   .campo-filtro{font-size:14px;}
   .campo-filtro input, .campo-filtro select{height:46px; font-size:16px;}
   .dia-ag{padding:10px 14px; font-size:15px; font-weight:700; color:var(--verde-escuro); background:var(--menta-claro); border-radius:10px 10px 0 0; border-bottom:1px solid var(--borda);}
@@ -516,7 +526,7 @@ function topo(titulo, comVoltar = true) {
     <span class="titulo">${esc(titulo)}</span>${MARCA()}</header>`;
 }
 const MARCA = (grande) => `<span class="marca-topo${grande ? ' grande' : ''}"><img src="maos.png" alt=""><span>SGO_RA</span></span>`;
-function ir(tela, ...args) { pilha.push([tela, args]); desenhar(); window.scrollTo(0, 0); }
+function ir(tela, ...args) { pilha.push([tela, args]); desenhar(); window.scrollTo(0, 0); armarVoltar(); }
 async function voltar() {
   if (formularioAlterado && !(await perguntar('Existem alterações que ainda não foram salvas.\nDeseja sair sem salvar?', 'Sair sem salvar', 'Continuar editando'))) return;
   formularioAlterado = false; _sequenciaNovo = null; selArq = false; arqMarcados.clear();
@@ -551,6 +561,7 @@ async function iniciar() {
   if (!estado) { pilha = [['configurar', [1]]]; desenhar(); return; }
   G = N.montarGavetas(estado);
   guardarParaSempre();
+  if (retomarSessao()) return;   // saiu há menos de 1 minuto: continua de onde estava
   pilha = [['entrar', []]]; desenhar();
 }
 function telaErroArmazem() {
@@ -673,7 +684,7 @@ async function concluirEntrada(u) {
   if (_renovandoGoogle) { _renovandoGoogle.then(() => { if (usuario) atualizar(true); }); return; }
   atualizar(true);
 }
-function sair() { usuario = null; pilha = [['entrar', []]]; desenhar(); }
+function sair() { usuario = null; esquecerSessao(); pilha = [['entrar', []]]; desenhar(); }
 
 // ====================== Face ID / digital (chave de acesso do próprio aparelho) ======================
 // Nada sai do celular: o aparelho confere o rosto ou a digital e libera a entrada. A senha continua valendo.
@@ -719,6 +730,9 @@ async function entrarComBio() {
     cred = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)),
       allowCredentials: logins.map((l) => ({ type: 'public-key', id: deB64(b[l].id) })), userVerification: 'required', timeout: 60000 } });
   } catch (e) { if (botao) botao.disabled = false; if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') avisar('Não foi possível usar ' + oBio() + '. Entre com a senha.' + motivoBio(e)); return; }
+  // sincronizar ao entrar (23/12): renova o passe do Google logo depois da digital, ainda "dentro" do toque
+  // (no Android funciona; se o aparelho não deixar, fica o "Toque para atualizar com o Google")
+  renovarGoogleNoToque();
   const idUsado = b64(cred.rawId);
   const login = logins.find((l) => b[l].id === idUsado);
   const u = login && G.raq_usuarios.find((x) => String(x.login || '').toLowerCase() === login.toLowerCase());
@@ -745,13 +759,55 @@ async function ligarBioDaFolha(botao) {
   try { await ligarBio(usuario); botao.closest('.veu').remove(); avisar(bioLigado(true)); }
   catch (e) { botao.disabled = false; if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') avisar('Não foi possível ligar ' + oBio() + '.' + motivoBio(e)); }
 }
-// 5 minutos fora do aplicativo: volta para a tela de entrar (os dados continuam no aparelho, criptografados)
+// 1 minuto fora do aplicativo: volta para a tela de entrar (os dados continuam no aparelho, criptografados).
+// Pedido da Marcia (23/12): no Android, o app às vezes é fechado pelo sistema ao sair dele por engano; por isso o
+// momento da saída fica anotado no aparelho e, voltando em até 1 minuto (esbarrão, toque por engano), a pessoa continua de onde estava.
+const SESSAO = 'sgora_sessao', FORA_MAX = 60 * 1000;
 let saiuEm = 0;
+function anotarSessao() {
+  if (!usuario) return;
+  let p = []; try { p = JSON.parse(JSON.stringify(pilha)); } catch (e) { p = [['hoje', []]]; }
+  try { localStorage.setItem(SESSAO, JSON.stringify({ login: usuario.login, em: Date.now(), pilha: p })); } catch (e) { /* nada */ }
+}
+function esquecerSessao() { try { localStorage.removeItem(SESSAO); } catch (e) { /* nada */ } }
+// ao abrir: se saiu há menos de 1 minuto, volta para a mesma tela sem pedir a senha
+function retomarSessao() {
+  let s = null; try { s = JSON.parse(localStorage.getItem(SESSAO) || 'null'); } catch (e) { s = null; }
+  if (!s || !s.login || Date.now() - s.em > FORA_MAX) { esquecerSessao(); return false; }
+  const u = G.raq_usuarios.find((x) => String(x.login || '').toLowerCase() === String(s.login).toLowerCase());
+  if (!u || u.trocarSenha || !FUNCOES_COM_CELULAR.includes(u.funcao)) { esquecerSessao(); return false; }
+  usuario = u;
+  const p = Array.isArray(s.pilha) && s.pilha.length && s.pilha.every((t) => Array.isArray(t) && TELAS[t[0]] && t[0] !== 'entrar' && t[0] !== 'configurar') ? s.pilha : [['hoje', []]];
+  pilha = p;
+  try { desenhar(); } catch (e) { pilha = [['hoje', []]]; desenhar(); }
+  if (D.temPasse()) atualizar(true);
+  return true;
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) saiuEm = Date.now();
-  else if (usuario && saiuEm && Date.now() - saiuEm > 5 * 60 * 1000) { document.querySelectorAll('.veu').forEach((v) => v.remove()); sair(); }
+  if (document.hidden) { saiuEm = Date.now(); anotarSessao(); }
+  else if (usuario && saiuEm && Date.now() - saiuEm > FORA_MAX) { document.querySelectorAll('.veu').forEach((v) => v.remove()); sair(); }
   else if (usuario && D.temPasse()) atualizar(true);   // voltou ao aplicativo: busca as novidades
 });
+window.addEventListener('pagehide', anotarSessao);
+
+// ---------- botão "voltar" do celular (Android) e gesto de voltar ----------
+// Antes, o voltar do aparelho fechava o aplicativo. Agora ele faz o mesmo que a setinha da tela: fecha a janela
+// aberta por cima (pergunta, foto, documento) ou volta uma tela. Na tela inicial e na de entrar, não faz nada.
+function armarVoltar() { try { history.pushState({ sgora: Date.now() }, ''); } catch (e) { /* nada */ } }
+function fecharVeuDeCima() {
+  const veus = document.querySelectorAll('.veu'); const v = veus[veus.length - 1]; if (!v) return false;
+  const b = v.querySelector('button[data-r="0"]') || v.querySelector('button[data-r="ok"]')
+    || [...v.querySelectorAll('button')].find((x) => /^(cancelar|fechar|agora não)$/i.test(x.textContent.trim()))
+    || [...v.querySelectorAll('button.btn.claro')].pop();
+  if (b) b.click(); else v.remove();
+  return true;
+}
+window.addEventListener('popstate', () => {
+  armarVoltar();   // a entrada consumida volta: o aplicativo nunca é fechado pelo voltar
+  if (fecharVeuDeCima()) return;
+  if (usuario && pilha.length > 1) voltar();
+});
+document.addEventListener('click', function primeiroToque() { armarVoltar(); document.removeEventListener('click', primeiroToque, true); }, true);
 // com o aplicativo aberto e alguém dentro: busca as novidades sozinho a cada minuto (como o notebook)
 setInterval(() => { if (usuario && !document.hidden && D.temPasse()) atualizar(true); }, 60 * 1000);
 
@@ -995,14 +1051,16 @@ TELAS.agendaDia = () => {
 // ====================== pacientes ======================
 let filtroPac = { sit: 'ativo', busca: '', ordem: 'nome' };
 TELAS.pacientes = () => {
-  app.innerHTML = `${topo('Pacientes')}
+  app.innerHTML = `<div class="fixo-topo">${topo('Pacientes')}
     <div class="faixa-busca">
       <label class="busca-pac">${ICONE.lupa}<input type="search" id="busca-pac" aria-label="Busca geral" placeholder="Nome, CPF, celular, queixa..." value="${esc(filtroPac.busca)}" oninput="filtroPac.busca=this.value; listarPacientes()"></label>
       <button class="btn-mais" aria-label="Cadastrar paciente" onclick="ir('dados', null)">${ICONE.mais}</button>
     </div>
-    <div class="conteudo">
-      <div class="seg">${[['ativo', 'Ativos'], ['alta', 'Com alta'], ['excluido', 'Lixeira']].map(([s, t]) => `<button class="${filtroPac.sit === s ? 'ativo' : ''}" onclick="filtroPac.sit='${s}'; desenhar()">${t}</button>`).join('')}</div>
+    <div class="barra-fixa">
+      <div class="seg">${[['ativo', 'Ativos'], ['alta', 'Com alta'], ['excluido', 'Lixeira']].map(([s, t]) => `<button class="${filtroPac.sit === s ? 'ativo' : ''}" onclick="filtroPac.sit='${s}'; desenhar(); window.scrollTo(0,0)">${t}</button>`).join('')}</div>
       <div class="cab-lista"><b id="titulo-lista"></b><button class="ordem" onclick="filtroPac.ordem = filtroPac.ordem==='nome' ? 'ultima' : 'nome'; listarPacientes()" id="btn-ordem"></button></div>
+    </div></div>
+    <div class="conteudo" style="padding-top:8px">
       <div id="lista-pac" style="display:flex;flex-direction:column;gap:8px"></div>
     </div>`;
   listarPacientes();
@@ -1028,7 +1086,7 @@ function listarPacientes() {
     const linha2 = [q, fases(p).length > 1 ? 'Fase ' + faseAtual(p) : ''].filter(Boolean).join(' · ') || [p.celular || p.telefone, p.bairro].filter(Boolean).join(' · ');
     return `<div class="cartao item-pac item-pac2"><span class="ini-pac">${esc(iniciaisDe(p.nome))}</span><button class="abrir" onclick="filtroPac.busca=''; ir('ficha','${esc(p.id)}')"><span class="n">${esc(p.nome)}</span>${linha2 ? `<span class="d">${esc(linha2)}</span>` : ''}<span class="u">${ult[p.id] ? 'Última consulta: ' + esc(dataBR(ult[p.id])) : 'Sem consultas'}</span></button>
       <button class="olho" aria-label="Visualizar" onclick="espiarPaciente('${esc(p.id)}')">${ICONE.olho}</button></div>`;
-  }).join('') : '<p class="vazio">Nenhum paciente encontrado.</p>';
+  }).join('') + `<p class="fim-lista">Fim da lista · ${lista.length} ${lista.length === 1 ? 'paciente' : 'pacientes'}</p>` : '<p class="vazio">Nenhum paciente encontrado.</p>';
 }
 // iniciais do nome (1ª e última palavra, sem "da/de/do...") para o círculo do paciente
 function iniciaisDe(nome) {
@@ -1793,17 +1851,22 @@ const OPCOES_STATUS = [['todos', 'Todos os status'], ['', 'Aguardando confirmaç
 let _esperaBusca = null;
 // busca enquanto digita (meio segundo depois de parar); se a pessoa já saiu da tela, não faz nada
 function buscarDepois(fn) { clearTimeout(_esperaBusca); const tela = pilha[pilha.length - 1]; _esperaBusca = setTimeout(() => { if (pilha[pilha.length - 1] === tela && document.getElementById('titulo-lista')) fn(); }, 500); }
+// botão "×" da busca: limpa o nome e volta a agenda ao natural (Hoje, todos os status) — pedido da Marcia (23/12)
+const agendaNoPadrao = () => !filtroAg.busca && filtroAg.periodo === 'hoje' && filtroAg.status === 'todos';
+function mostrarLimparAg() { const b = document.getElementById('limpar-ag'); if (b) b.hidden = agendaNoPadrao(); }
+function limparFiltroAg() { Object.assign(filtroAg, { busca: '', periodo: 'hoje', ini: '', fim: '', status: 'todos' }); desenhar(); }
 function lerFiltroAg() {
   const v = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
   const p = v('f-periodo'); const mudouPeriodo = p !== undefined && p !== filtroAg.periodo;
   Object.assign(filtroAg, { periodo: p ?? filtroAg.periodo, ini: v('f-ini') ?? filtroAg.ini, fim: v('f-fim') ?? filtroAg.fim, status: v('f-status') ?? filtroAg.status });
-  if (mudouPeriodo) desenhar(); else listarAgenda();
+  if (mudouPeriodo) desenhar(); else { listarAgenda(); mostrarLimparAg(); }
 }
 TELAS.agenda = () => {
   app.innerHTML = `${topo('Agenda')}
     <div class="conteudo">
       <button class="btn" onclick="ir('formAgendamento', null, null)">${ICONE.mais}Cadastrar agendamento</button>
-      <label class="campo campo-filtro">Buscar paciente<input type="search" id="f-busca" placeholder="Nome do paciente..." value="${esc(filtroAg.busca)}" oninput="filtroAg.busca=this.value; buscarDepois(listarAgenda)"></label>
+      <label class="campo campo-filtro">Buscar paciente<span class="com-limpar"><input type="search" id="f-busca" placeholder="Nome do paciente..." value="${esc(filtroAg.busca)}" oninput="filtroAg.busca=this.value; mostrarLimparAg(); buscarDepois(listarAgenda)">
+        <button type="button" class="limpar-busca" id="limpar-ag" aria-label="Limpar a busca e voltar para a agenda de hoje" onclick="limparFiltroAg()"${agendaNoPadrao() ? ' hidden' : ''}>×</button></span></label>
       ${camposPeriodo(filtroAg, 'lerFiltroAg()')}
       ${campoSelect('Status', 'f-status', OPCOES_STATUS, filtroAg.status, 'lerFiltroAg()')}
       ${botoesRelatorio('agenda')}
@@ -1874,9 +1937,9 @@ let abaFin = 'lancamentos';
 TELAS.financeiro = () => {
   const aSolicitar = lancamentosNotas('solicitar').length;
   const aba = (v, t) => `<button class="${abaFin === v ? 'ativo' : ''}" onclick="abaFin='${v}'; desenhar(); window.scrollTo(0,0)">${t}</button>`;
-  app.innerHTML = `${topo('Financeiro')}
-    <div class="conteudo">
-      <div class="seg abas-fin">${aba('lancamentos', 'Lançamentos')}${aba('notas', `Ao contador${aSolicitar ? `<span class="cont-aba">${aSolicitar}</span>` : ''}`)}</div>
+  app.innerHTML = `<div class="fixo-topo">${topo('Financeiro')}
+    <div class="barra-fixa"><div class="seg abas-fin">${aba('lancamentos', 'Lançamentos')}${aba('notas', `Ao contador${aSolicitar ? `<span class="cont-aba">${aSolicitar}</span>` : ''}`)}</div></div></div>
+    <div class="conteudo" style="padding-top:8px">
       ${abaFin === 'notas' ? telaNotasFiscais() : `
       <button class="btn" onclick="ir('formFinanceiro', null, null)">${ICONE.mais}Cadastrar lançamento</button>
       <label class="campo campo-filtro">Buscar paciente<input type="search" id="f-busca" placeholder="Nome do paciente..." value="${esc(filtroFin.busca)}" oninput="filtroFin.busca=this.value; buscarDepois(listarFinanceiro)"></label>
@@ -3067,7 +3130,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.19</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.20</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
