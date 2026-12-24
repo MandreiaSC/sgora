@@ -21,6 +21,8 @@
   /* parte de cima fixa (verde + busca/abas): a lista corre por baixo dela (pedido da Marcia, 23/12) */
   .fixo-topo{position:sticky; top:0; z-index:6; background:var(--fundo);}
   .fixo-topo .topo{position:static;}
+  /* topo pregado no alto da tela (23/12): o "sticky" não segurava em alguns celulares de verdade */
+  .topo-preso{position:fixed !important; top:0; left:0; right:0; z-index:15;}
   .fixo-topo .barra-fixa{padding:12px 16px 8px; display:flex; flex-direction:column; gap:10px; box-shadow:0 6px 8px -8px rgba(15,76,70,.35);}
   .fim-lista{text-align:center; font-size:12.5px; color:var(--texto-ter); padding:6px 0 2px;}
   body{min-height:100vh;}
@@ -426,6 +428,18 @@ const N = window.SgoNucleo, A = window.SgoArmazem, D = window.SgoDrive;
 let chave = null, estado = null, G = null, usuario = null, pilha = [];
 const FUNCOES_COM_CELULAR = ['super-admin', 'admin'];
 const app = document.getElementById('app');
+// Topo sempre visível: o 1º bloco da tela (verde, ou verde + busca/abas) fica pregado no alto e o conteúdo começa abaixo dele.
+let _medeTopo = null;
+function prenderTopo() {
+  const t = app.firstElementChild;
+  if (_medeTopo) { _medeTopo.disconnect(); _medeTopo = null; }
+  if (!t || !(t.classList.contains('topo') || t.classList.contains('fixo-topo'))) { app.style.paddingTop = ''; return; }
+  t.classList.add('topo-preso');
+  const ajustar = () => { app.style.paddingTop = t.offsetHeight + 'px'; };
+  ajustar();
+  if (window.ResizeObserver) { _medeTopo = new ResizeObserver(ajustar); _medeTopo.observe(t); }
+}
+new MutationObserver(prenderTopo).observe(app, { childList: true });
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ICONE = {
@@ -532,7 +546,7 @@ async function voltar() {
   formularioAlterado = false; _sequenciaNovo = null; selArq = false; arqMarcados.clear();
   if (pilha.length > 1) pilha.pop(); desenhar(); window.scrollTo(0, 0);
 }
-function desenhar() { const [tela, args] = pilha[pilha.length - 1]; TELAS[tela](...args); }
+function desenhar() { const [tela, args] = pilha[pilha.length - 1]; TELAS[tela](...args); prenderTopo(); }
 function abrirFolha(html, textoFechar = 'Fechar') {
   const v = document.createElement('div'); v.className = 'veu';
   v.innerHTML = `<div class="folha">${html}<button class="btn claro" style="margin-top:14px" onclick="this.closest('.veu').remove()">${esc(textoFechar)}</button></div>`;

@@ -140,57 +140,94 @@
     const secoes = tipo === 'encaminhamento'
       ? [['REGISTRO INICIAL', d.fotos && d.fotos.antes], ['REGISTRO ATUAL', d.fotos && d.fotos.depois]].filter(([, s]) => s && s.fotos && s.fotos.length)
       : [];
-    if (secoes.length) {
-      for (const [, s] of secoes) for (const f of s.fotos) f.img = await pdf.embedJpg(f.bytes);
-      const folhas = pdf.getPages();
-      // FOLHAS DE FOTOS (refeito em 23/12, igual ao Documentos RA): sem moldura, cada parte numa folha nova,
-      // até 4 fotos por folha (1 = centralizada e grande; 2 = dividindo a linha; 3 ou 4 = ocupando a folha).
+    if (secoes.length) {   // copiado do Documentos RA (celular\documentos\gerar_pdf.js) — se mudar lá, copiar de novo
+      // FOLHAS DE FOTOS (refeito em 23/12 pelo esboço da Marcia): até 4 quadros IGUAIS por folha (2 em cima, 2 embaixo);
+      // a foto PREENCHE o quadro (as sobras são aparadas pelo centro, sem faixa cinza e sem moldura); 1 foto na linha =
+      // centralizada, do mesmo tamanho; 3 = duas lado a lado e a terceira centralizada embaixo. As partes seguem uma
+      // depois da outra (2 do inicial + 2 do atual cabem numa folha só). Data e assinatura sempre junto com as últimas fotos.
       const Y_NOME = 190, TOPO = 202, GAP = 14, DATA = 16, LCOL = (LARG - GAP) / 2;
       limite = LIMITE - 4;
-      virarPagina = () => {
-        novaPagina(TOPO); folhas.push(pg);
+      const T_TIT = 6 + 24, T_DEPOIS = 4;                 // espaço do título da parte e depois do comentário
+      const ASSIN = 10 + 18 + aA + 44 + 6;                // data, assinatura, nome, profissão, Crefito
+      const temData = (r) => r.some((f) => f.data);
+      const linhasCom = (s) => quebrar(limpar(times, s.comentario || ''), times, TAM, LARG).filter((l) => l.t).length;
+      // linhas de fotos (2 por linha), na ordem
+      const linhas = [];
+      secoes.forEach(([titulo, s]) => {
+        for (let i = 0; i < s.fotos.length; i += 2) linhas.push({ titulo, s, primeira: i === 0, inicioFolha: false, fotos: s.fotos.slice(i, i + 2) });
+      });
+      // distribui as linhas nas folhas com quadros de altura h (no máximo 2 linhas por folha)
+      const distribuir = (h) => {
+        const folhasF = []; let atual = null, yy = 0;
+        const alturaLinha = (ln, comTitulo) => (comTitulo ? T_TIT + linhasCom(ln.s) * ENTRE * (ln.primeira ? 1 : 0) + T_DEPOIS : 0) + h + (temData(ln.fotos) ? DATA : 0) + GAP;
+        for (const ln of linhas) {
+          const novaParte = !atual || atual.linhas.length === 0 || atual.linhas[atual.linhas.length - 1].s !== ln.s;
+          const precisa = alturaLinha(ln, novaParte);
+          if (!atual || atual.linhas.length === 2 || yy + precisa > limite) {
+            atual = { linhas: [] }; folhasF.push(atual); yy = TOPO;
+            yy += alturaLinha(ln, true);
+          } else yy += precisa;
+          atual.linhas.push(ln); atual.fim = yy;
+        }
+        // a assinatura vai na última folha: se não couber, a última linha de fotos desce com ela (nunca sozinha)
+        const ult = folhasF[folhasF.length - 1];
+        if (ult.fim - GAP + ASSIN > limite && ult.linhas.length > 1) folhasF.push({ linhas: [ult.linhas.pop()] });
+        else if (ult.fim - GAP + ASSIN > limite) return null;
+        return folhasF;
+      };
+      // tamanho padrão do quadro (como no esboço); só encolhe um pouco se isso evitar uma folha a mais
+      let H_QUADRO = 150, folhasFotos = distribuir(150);
+      for (let h = 145; h >= 115; h -= 5) {
+        const tentativa = distribuir(h);
+        if (tentativa && (!folhasFotos || tentativa.length < folhasFotos.length)) { folhasFotos = tentativa; H_QUADRO = h; }
+      }
+      if (!folhasFotos) { H_QUADRO = 115; folhasFotos = distribuir(115) || [{ linhas }]; }
+      // apara cada foto no formato do quadro (corte pelo centro), no próprio aparelho
+      const MOL = 3;                                       // moldura fina: margem branca + contorno (pedido da Marcia)
+      const razao = (LCOL - 2 * MOL) / (H_QUADRO - 2 * MOL);
+      const recortar = async (bytes) => {
+        const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+        let sw = bmp.width, sh = bmp.height;
+        if (sw / sh > razao) sw = sh * razao; else sh = sw / razao;
+        const larg = Math.min(1200, Math.round(sw)), alt = Math.round(larg / razao);
+        const cv = document.createElement('canvas'); cv.width = larg; cv.height = alt;
+        cv.getContext('2d').drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, larg, alt);
+        if (bmp.close) bmp.close();
+        const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.9));
+        return new Uint8Array(await blob.arrayBuffer());
+      };
+      for (const [, s] of secoes) for (const f of s.fotos) {
+        const b = await recortar(f.bytes);
+        f.img = await pdf.embedJpg(b);
+      }
+      const nomePaciente = () => {
         escrever('Nome:', 41, Y_NOME, timesB);
         escrever(limpar(times, d.nome), 41 + timesB.widthOfTextAtSize('Nome: ', TAM), Y_NOME);
       };
-      // A assinatura fica no fim da ÚLTIMA folha de fotos, junto com elas (nunca sozinha — regra da Marcia, 23/12):
-      // essa folha reserva o espaço da assinatura. Para o inicial e o atual poderem ser comparados, folhas com a mesma
-      // quantidade de fotos usam o mesmo tamanho (o menor entre elas).
-      const ASSIN = 10 + 18 + aA + 44 + 30;   // data e assinatura + folga até o rodapé
-      const temData = (r) => r.some((f) => f.data);
-      const linhasDe = (g) => (g.length <= 2 ? [g] : [g.slice(0, 2), g.slice(2)]);
-      const plano = [];
-      secoes.forEach(([titulo, s], n) => {
-        for (let i = 0; i < s.fotos.length; i += 4) {
-          const grupo = s.fotos.slice(i, i + 4), linhas = linhasDe(grupo);
-          const ultima = n === secoes.length - 1 && i + 4 >= s.fotos.length;
-          const y0 = TOPO + 14 + 24 + (!i && s.comentario ? quebrar(limpar(times, s.comentario), times, TAM, LARG).length * ENTRE : 0) + 8;
-          const livre = limite - y0 - (ultima ? ASSIN : 0) - linhas.reduce((t, r) => t + (temData(r) ? DATA : 0), 0) - (linhas.length - 1) * GAP;
-          // tamanho máximo de cada foto: grande, mas sem exagero (elegância)
-          plano.push({ titulo, s, i, grupo, linhas, h: Math.min(livre / linhas.length, grupo.length === 1 ? 430 : grupo.length === 2 ? 340 : 290) });
-        }
-      });
-      plano.forEach((p) => { p.h = Math.min(...plano.filter((q) => q.grupo.length === p.grupo.length).map((q) => q.h)); });
-      for (const { titulo, s, i, grupo, linhas, h: hMax } of plano) {
-        {
-          virarPagina();
-          y += 14; centro(i ? titulo + ' (continuação)' : titulo, y + 10, timesB); y += 24;
-          if (!i && s.comentario) corpo(s.comentario);
-          y += 8;
-          for (const r of linhas) {
-            const wMax = grupo.length === 1 ? 400 : LCOL;
-            const tam = r.map((f) => { const e = Math.min(wMax / f.img.width, hMax / f.img.height); return [f.img.width * e, f.img.height * e]; });
-            const hLinha = Math.max(...tam.map((t) => t[1]));
-            r.forEach((f, j) => {
-              const [iw, ih] = tam[j];
-              const cx = r.length === 1 ? W / 2 : X + j * (LCOL + GAP) + LCOL / 2;
-              pg.drawImage(f.img, { x: cx - iw / 2, y: H - (y + hLinha), width: iw, height: ih });
-              if (f.data) { const t = limpar(times, f.data); escrever(t, cx - times.widthOfTextAtSize(t, 10) / 2, y + hLinha + 12, times, 10); }
-            });
-            y += hLinha + (temData(r) ? DATA : 0) + GAP;
+      const folhas = pdf.getPages();
+      virarPagina = () => { novaPagina(TOPO); folhas.push(pg); nomePaciente(); };
+      for (const folha of folhasFotos) {
+        virarPagina();
+        let parte = null;
+        for (const ln of folha.linhas) {
+          if (ln.s !== parte) {
+            parte = ln.s;
+            y += 6; centro(ln.primeira ? ln.titulo : ln.titulo + ' (continuação)', y + 10, timesB); y += 24;
+            if (ln.primeira && ln.s.comentario) corpo(ln.s.comentario);
+            y += T_DEPOIS;
           }
+          ln.fotos.forEach((f, j) => {
+            const cx = ln.fotos.length === 1 ? W / 2 : X + j * (LCOL + GAP) + LCOL / 2;
+            pg.drawRectangle({ x: cx - LCOL / 2, y: H - (y + H_QUADRO), width: LCOL, height: H_QUADRO, color: rgb(1, 1, 1), borderColor: rgb(0.62, 0.70, 0.68), borderWidth: 0.6 });
+            pg.drawImage(f.img, { x: cx - LCOL / 2 + MOL, y: H - (y + H_QUADRO) + MOL, width: LCOL - 2 * MOL, height: H_QUADRO - 2 * MOL });
+            if (f.data) { const t = limpar(times, f.data); escrever(t, cx - times.widthOfTextAtSize(t, 10) / 2, y + H_QUADRO + 12, times, 10); }
+          });
+          y += H_QUADRO + (temData(ln.fotos) ? DATA : 0) + GAP;
         }
       }
+      y -= GAP;
       assinatura(10);
+      // numeração: "Página N de M", em todas as folhas
       const total = folhas.length;
       folhas.forEach((folha, i) => {
         const t = `Página ${i + 1} de ${total}`;
