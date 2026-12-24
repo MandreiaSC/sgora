@@ -23,6 +23,8 @@
   .fixo-topo .topo{position:static;}
   /* topo pregado no alto da tela (23/12): o "sticky" não segurava em alguns celulares de verdade */
   .topo-preso{position:fixed !important; top:0; left:0; right:0; z-index:15;}
+  .topo-com-pac{background:var(--fundo); box-shadow:0 3px 8px -6px rgba(15,76,70,0.35);}
+  .topo-com-pac .linha-pac{padding-bottom:10px;}
   .fixo-topo .barra-fixa{padding:12px 16px 8px; display:flex; flex-direction:column; gap:10px; box-shadow:0 6px 8px -8px rgba(15,76,70,.35);}
   .fim-lista{text-align:center; font-size:12.5px; color:var(--texto-ter); padding:6px 0 2px;}
   body{min-height:100vh;}
@@ -251,6 +253,15 @@
   .limpar-busca{position:absolute; right:4px; top:50%; transform:translateY(-50%); width:38px; height:38px; border:0; border-radius:50%; background:var(--menta-claro); color:var(--verde); font-size:24px; line-height:1; display:flex; align-items:center; justify-content:center; padding:0;}
   .limpar-busca[hidden]{display:none;}
   .campo-filtro{font-size:14px;}
+  .so-leitor{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap;}
+  .filtros{background:#fff; border:1px solid var(--borda); border-radius:10px;}
+  .filtros summary{list-style:none; display:flex; align-items:center; gap:8px; padding:0 12px; min-height:44px; cursor:pointer; font-size:14px;}
+  .filtros summary::-webkit-details-marker{display:none;}
+  .filtros .f-rot{font-weight:700; color:var(--verde-escuro);}
+  .filtros .f-res{flex:1; min-width:0; color:var(--texto-sec); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .filtros summary::after{content:'▾'; color:var(--verde-medio); font-size:16px;}
+  .filtros[open] summary::after{content:'▴';}
+  .filtros .f-corpo{padding:0 12px 12px; display:flex; flex-direction:column; gap:10px; max-height:55vh; overflow:auto;}
   .campo-filtro input, .campo-filtro select{height:46px; font-size:16px;}
   .dia-ag{padding:10px 14px; font-size:15px; font-weight:700; color:var(--verde-escuro); background:var(--menta-claro); border-radius:10px 10px 0 0; border-bottom:1px solid var(--borda);}
   .dia-ag span{font-weight:400; color:var(--texto-sec); font-size:13px;}
@@ -431,13 +442,22 @@ const app = document.getElementById('app');
 // Topo sempre visível: o 1º bloco da tela (verde, ou verde + busca/abas) fica pregado no alto e o conteúdo começa abaixo dele.
 let _medeTopo = null;
 function prenderTopo() {
-  const t = app.firstElementChild;
+  let t = app.firstElementChild;
   if (_medeTopo) { _medeTopo.disconnect(); _medeTopo = null; }
-  if (!t || !(t.classList.contains('topo') || t.classList.contains('fixo-topo'))) { app.style.paddingTop = ''; return; }
+  if (!t || !(t.classList.contains('topo') || t.classList.contains('fixo-topo') || t.classList.contains('topo-com-pac'))) { app.style.paddingTop = ''; return; }
+  // telas da ficha: a linha do paciente (iniciais, nome, idade, fase) fica presa junto com o verde
+  const prox = t.nextElementSibling;
+  if (t.classList.contains('topo') && prox && prox.classList.contains('linha-pac')) {
+    const caixa = document.createElement('div');
+    caixa.className = 'topo-com-pac';
+    app.insertBefore(caixa, t);
+    caixa.appendChild(t); caixa.appendChild(prox);
+    t = caixa;
+  }
   t.classList.add('topo-preso');
   const ajustar = () => { app.style.paddingTop = t.offsetHeight + 'px'; };
   ajustar();
-  if (window.ResizeObserver) { _medeTopo = new ResizeObserver(ajustar); _medeTopo.observe(t); }
+  if (window.ResizeObserver) { _medeTopo = new ResizeObserver(() => requestAnimationFrame(ajustar)); _medeTopo.observe(t); }
 }
 new MutationObserver(prenderTopo).observe(app, { childList: true });
 
@@ -518,6 +538,17 @@ function intervaloPeriodo(periodo, ini, fim) {
 }
 const noPeriodo = (data, [i, f]) => !(i && String(data || '') < i) && !(f && String(data || '') > f);
 const OPCOES_PERIODO = [['hoje', 'Hoje'], ['semana', 'Esta semana'], ['mes', 'Este mês'], ['ano', 'Este ano'], ['personalizado', 'Selecione o período']];
+// Filtros da Agenda e do Financeiro gerais: presos no alto, recolhidos numa linha com o resumo (tocar abre)
+let filtrosAbertos = false;
+const rotuloOpcao = (ops, v) => (ops.find(([k]) => k === v) || [null, ''])[1];
+function resumoPeriodo(f) {
+  if (f.periodo !== 'personalizado') return rotuloOpcao(OPCOES_PERIODO, f.periodo);
+  return f.ini || f.fim ? `${f.ini ? dataBR(f.ini) : '…'} a ${f.fim ? dataBR(f.fim) : '…'}` : 'Selecione o período';
+}
+function blocoFiltros(resumo, corpo) {
+  return `<details class="filtros"${filtrosAbertos ? ' open' : ''} ontoggle="filtrosAbertos=this.open"><summary><span class="f-rot">Filtros</span><span class="f-res" id="resumo-filtros">${esc(resumo)}</span></summary><div class="f-corpo">${corpo}</div></details>`;
+}
+function atualizarResumoFiltros(txt) { const r = document.getElementById('resumo-filtros'); if (r) r.textContent = txt; }
 function campoSelect(rotulo, id, opcoes, atual, aoMudar) {
   return `<label class="campo campo-filtro">${esc(rotulo)}<select id="${id}" onchange="${aoMudar}">${opcoes.map(([v, t]) => `<option value="${esc(v)}" ${v === atual ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
 }
@@ -1869,6 +1900,7 @@ function buscarDepois(fn) { clearTimeout(_esperaBusca); const tela = pilha[pilha
 const agendaNoPadrao = () => !filtroAg.busca && filtroAg.periodo === 'hoje' && filtroAg.status === 'todos';
 function mostrarLimparAg() { const b = document.getElementById('limpar-ag'); if (b) b.hidden = agendaNoPadrao(); }
 function limparFiltroAg() { Object.assign(filtroAg, { busca: '', periodo: 'hoje', ini: '', fim: '', status: 'todos' }); desenhar(); }
+const resumoAg = () => `${resumoPeriodo(filtroAg)} · ${rotuloOpcao(OPCOES_STATUS, filtroAg.status)}`;
 function lerFiltroAg() {
   const v = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
   const p = v('f-periodo'); const mudouPeriodo = p !== undefined && p !== filtroAg.periodo;
@@ -1876,13 +1908,14 @@ function lerFiltroAg() {
   if (mudouPeriodo) desenhar(); else { listarAgenda(); mostrarLimparAg(); }
 }
 TELAS.agenda = () => {
-  app.innerHTML = `${topo('Agenda')}
-    <div class="conteudo">
-      <button class="btn" onclick="ir('formAgendamento', null, null)">${ICONE.mais}Cadastrar agendamento</button>
-      <label class="campo campo-filtro">Buscar paciente<span class="com-limpar"><input type="search" id="f-busca" placeholder="Nome do paciente..." value="${esc(filtroAg.busca)}" oninput="filtroAg.busca=this.value; mostrarLimparAg(); buscarDepois(listarAgenda)">
+  app.innerHTML = `<div class="fixo-topo">${topo('Agenda')}
+    <div class="barra-fixa">
+      <label class="campo campo-filtro"><span class="so-leitor">Buscar paciente</span><span class="com-limpar"><input type="search" id="f-busca" placeholder="Buscar paciente..." value="${esc(filtroAg.busca)}" oninput="filtroAg.busca=this.value; mostrarLimparAg(); buscarDepois(listarAgenda)">
         <button type="button" class="limpar-busca" id="limpar-ag" aria-label="Limpar a busca e voltar para a agenda de hoje" onclick="limparFiltroAg()"${agendaNoPadrao() ? ' hidden' : ''}>×</button></span></label>
-      ${camposPeriodo(filtroAg, 'lerFiltroAg()')}
-      ${campoSelect('Status', 'f-status', OPCOES_STATUS, filtroAg.status, 'lerFiltroAg()')}
+      ${blocoFiltros(resumoAg(), `${camposPeriodo(filtroAg, 'lerFiltroAg()')}${campoSelect('Status', 'f-status', OPCOES_STATUS, filtroAg.status, 'lerFiltroAg()')}`)}
+    </div></div>
+    <div class="conteudo" style="padding-top:8px">
+      <button class="btn" onclick="ir('formAgendamento', null, null)">${ICONE.mais}Cadastrar agendamento</button>
       ${botoesRelatorio('agenda')}
       <div class="cab-lista"><b id="titulo-lista"></b><button class="ordem" onclick="filtroAg.desc=!filtroAg.desc; listarAgenda()" id="btn-ordem"></button></div>
       <div id="lista-ag" style="display:flex;flex-direction:column;gap:12px"></div>
@@ -1902,6 +1935,7 @@ function listarAgenda() {
   const lista = listaAgendaAtual();
   document.getElementById('titulo-lista').textContent = `${lista.length} ${lista.length === 1 ? 'agendamento' : 'agendamentos'}`;
   document.getElementById('btn-ordem').textContent = filtroAg.desc ? 'Data ▼ mais recentes' : 'Data ▲ próximas';
+  atualizarResumoFiltros(resumoAg());
   const dias = []; lista.forEach((a) => { const u = dias[dias.length - 1]; if (u && u.data === a.data) u.itens.push(a); else dias.push({ data: a.data, itens: [a] }); });
   document.getElementById('lista-ag').innerHTML = lista.length ? dias.map((d) => `<section class="cartao">
       <div class="dia-ag">${esc(dataBR(d.data))} <span>${esc(semanaCurta(d.data))}</span></div>
@@ -1940,6 +1974,8 @@ TELAS.agendaFicha = (id) => {
 let filtroFin = { busca: '', periodo: 'hoje', ini: '', fim: '', pagamento: 'todos', nota: 'todos', desc: true };
 const OPCOES_PAGAMENTO = [['todos', 'Todos'], ['Sim', 'Pago'], ['Não', 'Pendente'], ['Abonado', 'Abonado']];
 const OPCOES_NOTA = [['todos', 'Todas'], ['Sim', 'Emitida'], ['Não', 'Não emitida']];
+const resumoFin = () => [resumoPeriodo(filtroFin), filtroFin.pagamento === 'todos' ? 'Todos os pagamentos' : rotuloOpcao(OPCOES_PAGAMENTO, filtroFin.pagamento),
+  filtroFin.nota === 'todos' ? 'Todas as notas' : 'Nota ' + rotuloOpcao(OPCOES_NOTA, filtroFin.nota).toLowerCase()].join(' · ');
 function lerFiltroFin() {
   const v = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
   const p = v('f-periodo'); const mudouPeriodo = p !== undefined && p !== filtroFin.periodo;
@@ -1952,13 +1988,13 @@ TELAS.financeiro = () => {
   const aSolicitar = lancamentosNotas('solicitar').length;
   const aba = (v, t) => `<button class="${abaFin === v ? 'ativo' : ''}" onclick="abaFin='${v}'; desenhar(); window.scrollTo(0,0)">${t}</button>`;
   app.innerHTML = `<div class="fixo-topo">${topo('Financeiro')}
-    <div class="barra-fixa"><div class="seg abas-fin">${aba('lancamentos', 'Lançamentos')}${aba('notas', `Ao contador${aSolicitar ? `<span class="cont-aba">${aSolicitar}</span>` : ''}`)}</div></div></div>
+    <div class="barra-fixa"><div class="seg abas-fin">${aba('lancamentos', 'Lançamentos')}${aba('notas', `Ao contador${aSolicitar ? `<span class="cont-aba">${aSolicitar}</span>` : ''}`)}</div>
+      ${abaFin === 'notas' ? '' : `<label class="campo campo-filtro"><span class="so-leitor">Buscar paciente</span><input type="search" id="f-busca" placeholder="Buscar paciente..." value="${esc(filtroFin.busca)}" oninput="filtroFin.busca=this.value; buscarDepois(listarFinanceiro)"></label>
+      ${blocoFiltros(resumoFin(), `${camposPeriodo(filtroFin, 'lerFiltroFin()')}<div class="dupla">${campoSelect('Pagamento', 'f-pag', OPCOES_PAGAMENTO, filtroFin.pagamento, 'lerFiltroFin()')}${campoSelect('Nota fiscal', 'f-nota', OPCOES_NOTA, filtroFin.nota, 'lerFiltroFin()')}</div>`)}`}
+    </div></div>
     <div class="conteudo" style="padding-top:8px">
       ${abaFin === 'notas' ? telaNotasFiscais() : `
       <button class="btn" onclick="ir('formFinanceiro', null, null)">${ICONE.mais}Cadastrar lançamento</button>
-      <label class="campo campo-filtro">Buscar paciente<input type="search" id="f-busca" placeholder="Nome do paciente..." value="${esc(filtroFin.busca)}" oninput="filtroFin.busca=this.value; buscarDepois(listarFinanceiro)"></label>
-      ${camposPeriodo(filtroFin, 'lerFiltroFin()')}
-      <div class="dupla">${campoSelect('Pagamento', 'f-pag', OPCOES_PAGAMENTO, filtroFin.pagamento, 'lerFiltroFin()')}${campoSelect('Nota fiscal', 'f-nota', OPCOES_NOTA, filtroFin.nota, 'lerFiltroFin()')}</div>
       <div class="totais" id="totais-fin"></div>
       ${botoesRelatorio('financeiro')}
       <div class="cab-lista"><b id="titulo-lista"></b><button class="ordem" onclick="filtroFin.desc=!filtroFin.desc; listarFinanceiro()" id="btn-ordem"></button></div>
@@ -1990,6 +2026,7 @@ function listarFinanceiro() {
   document.getElementById('totais-fin').innerHTML = totaisHtml(lista, filtroFin.pagamento);
   document.getElementById('titulo-lista').textContent = `${lista.length} ${lista.length === 1 ? 'lançamento' : 'lançamentos'}`;
   document.getElementById('btn-ordem').textContent = filtroFin.desc ? 'Data ▼ mais recentes' : 'Data ▲ mais antigas';
+  atualizarResumoFiltros(resumoFin());
   const caixa = document.getElementById('lista-fin');
   caixa.style.display = lista.length ? '' : 'none';
   caixa.innerHTML = lista.map((f) => linhaLancamento(f, true)).join('');
@@ -3144,7 +3181,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.20</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.21</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;

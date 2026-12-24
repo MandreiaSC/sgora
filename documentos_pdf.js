@@ -145,10 +145,10 @@
       // a foto PREENCHE o quadro (as sobras são aparadas pelo centro, sem faixa cinza e sem moldura); 1 foto na linha =
       // centralizada, do mesmo tamanho; 3 = duas lado a lado e a terceira centralizada embaixo. As partes seguem uma
       // depois da outra (2 do inicial + 2 do atual cabem numa folha só). Data e assinatura sempre junto com as últimas fotos.
-      const Y_NOME = 190, TOPO = 202, GAP = 14, DATA = 16, LCOL = (LARG - GAP) / 2;
+      const Y_NOME = 184, TOPO = 194, GAP = 14, DATA = 16, LCOL = (LARG - GAP) / 2;
       limite = LIMITE - 4;
-      const T_TIT = 6 + 24, T_DEPOIS = 4;                 // espaço do título da parte e depois do comentário
-      const ASSIN = 10 + 18 + aA + 44 + 6;                // data, assinatura, nome, profissão, Crefito
+      const T_TIT = 4 + 22, T_DEPOIS = 4;                 // espaço do título da parte e depois do comentário
+      const ASSIN = 30 + 18 + aA + 44 + 6;                // data, assinatura, nome, profissão, Crefito
       const temData = (r) => r.some((f) => f.data);
       const linhasCom = (s) => quebrar(limpar(times, s.comentario || ''), times, TAM, LARG).filter((l) => l.t).length;
       // linhas de fotos (2 por linha), na ordem
@@ -212,7 +212,7 @@
         for (const ln of folha.linhas) {
           if (ln.s !== parte) {
             parte = ln.s;
-            y += 6; centro(ln.primeira ? ln.titulo : ln.titulo + ' (continuação)', y + 10, timesB); y += 24;
+            y += 4; centro(ln.primeira ? ln.titulo : ln.titulo + ' (continuação)', y + 10, timesB); y += 22;
             if (ln.primeira && ln.s.comentario) corpo(ln.s.comentario);
             y += T_DEPOIS;
           }
@@ -226,7 +226,8 @@
         }
       }
       y -= GAP;
-      assinatura(10);
+      // data e assinatura: um respiro depois das fotos (30 a 70 pt, conforme o espaço livre), mais perto do rodapé
+      assinatura(Math.max(30, Math.min(70, limite - 16 - (18 + aA + 44) - y)));
       // numeração: "Página N de M", em todas as folhas
       const total = folhas.length;
       folhas.forEach((folha, i) => {
