@@ -22,7 +22,16 @@
   .fixo-topo{position:sticky; top:0; z-index:6; background:var(--fundo);}
   .fixo-topo .topo{position:static;}
   /* topo pregado no alto da tela (23/12): o "sticky" não segurava em alguns celulares de verdade */
-  .topo-preso{position:fixed !important; top:0; left:0; right:0; z-index:15;}
+  .topo-preso{position:fixed !important; top:0; left:0; right:0; z-index:15; max-height:78dvh; overflow-y:auto; overscroll-behavior:contain;}
+  .topo-com-pac .junto-topo{padding:4px 16px 12px;}
+  .barra-fixa > .btn-relatorio{margin:-6px 0 -4px;}
+  /* Financeiro: parte presa enxuta (28/12) — totais numa faixa baixa; Cadastrar e Relatório na mesma linha */
+  .acoes-fixas{display:flex; align-items:center; gap:10px;}
+  .acoes-fixas .btn{flex:1; min-width:0; min-height:46px;}
+  .acoes-fixas .btn-relatorio{flex:none; align-self:center; padding:0 2px;}
+  .totais.totais-mini:empty{display:none;}
+  .totais.totais-mini div{padding:5px 10px; font-size:12px; line-height:1.25;}
+  .totais.totais-mini b{font-size:14.5px;}
   .topo-com-pac{background:var(--fundo); box-shadow:0 3px 8px -6px rgba(15,76,70,0.35);}
   .topo-com-pac .linha-pac{padding-bottom:10px;}
   .fixo-topo .barra-fixa{padding:12px 16px 8px; display:flex; flex-direction:column; gap:10px; box-shadow:0 6px 8px -8px rgba(15,76,70,.35);}
@@ -452,6 +461,8 @@ function prenderTopo() {
     caixa.className = 'topo-com-pac';
     app.insertBefore(caixa, t);
     caixa.appendChild(t); caixa.appendChild(prox);
+    // e o que vier logo depois marcado "junto-topo" (ex.: Fotografar | Galeria | Arquivo)
+    while (caixa.nextElementSibling && caixa.nextElementSibling.classList.contains('junto-topo')) caixa.appendChild(caixa.nextElementSibling);
     t = caixa;
   }
   t.classList.add('topo-preso');
@@ -1913,10 +1924,10 @@ TELAS.agenda = () => {
       <label class="campo campo-filtro"><span class="so-leitor">Buscar paciente</span><span class="com-limpar"><input type="search" id="f-busca" placeholder="Buscar paciente..." value="${esc(filtroAg.busca)}" oninput="filtroAg.busca=this.value; mostrarLimparAg(); buscarDepois(listarAgenda)">
         <button type="button" class="limpar-busca" id="limpar-ag" aria-label="Limpar a busca e voltar para a agenda de hoje" onclick="limparFiltroAg()"${agendaNoPadrao() ? ' hidden' : ''}>×</button></span></label>
       ${blocoFiltros(resumoAg(), `${camposPeriodo(filtroAg, 'lerFiltroAg()')}${campoSelect('Status', 'f-status', OPCOES_STATUS, filtroAg.status, 'lerFiltroAg()')}`)}
-    </div></div>
-    <div class="conteudo" style="padding-top:8px">
       <button class="btn" onclick="ir('formAgendamento', null, null)">${ICONE.mais}Cadastrar agendamento</button>
       ${botoesRelatorio('agenda')}
+    </div></div>
+    <div class="conteudo" style="padding-top:8px">
       <div class="cab-lista"><b id="titulo-lista"></b><button class="ordem" onclick="filtroAg.desc=!filtroAg.desc; listarAgenda()" id="btn-ordem"></button></div>
       <div id="lista-ag" style="display:flex;flex-direction:column;gap:12px"></div>
     </div>`;
@@ -1990,13 +2001,13 @@ TELAS.financeiro = () => {
   app.innerHTML = `<div class="fixo-topo">${topo('Financeiro')}
     <div class="barra-fixa"><div class="seg abas-fin">${aba('lancamentos', 'Lançamentos')}${aba('notas', `Ao contador${aSolicitar ? `<span class="cont-aba">${aSolicitar}</span>` : ''}`)}</div>
       ${abaFin === 'notas' ? '' : `<label class="campo campo-filtro"><span class="so-leitor">Buscar paciente</span><input type="search" id="f-busca" placeholder="Buscar paciente..." value="${esc(filtroFin.busca)}" oninput="filtroFin.busca=this.value; buscarDepois(listarFinanceiro)"></label>
-      ${blocoFiltros(resumoFin(), `${camposPeriodo(filtroFin, 'lerFiltroFin()')}<div class="dupla">${campoSelect('Pagamento', 'f-pag', OPCOES_PAGAMENTO, filtroFin.pagamento, 'lerFiltroFin()')}${campoSelect('Nota fiscal', 'f-nota', OPCOES_NOTA, filtroFin.nota, 'lerFiltroFin()')}</div>`)}`}
+      ${blocoFiltros(resumoFin(), `${camposPeriodo(filtroFin, 'lerFiltroFin()')}<div class="dupla">${campoSelect('Pagamento', 'f-pag', OPCOES_PAGAMENTO, filtroFin.pagamento, 'lerFiltroFin()')}${campoSelect('Nota fiscal', 'f-nota', OPCOES_NOTA, filtroFin.nota, 'lerFiltroFin()')}</div>`)}
+      <div class="totais totais-mini" id="totais-fin"></div>
+      <div class="acoes-fixas"><button class="btn" onclick="ir('formFinanceiro', null, null)">${ICONE.mais}Cadastrar lançamento</button>${botoesRelatorio('financeiro', true)}</div>`}
+      ${abaFin === 'notas' ? topoNotasFiscais() : ''}
     </div></div>
     <div class="conteudo" style="padding-top:8px">
-      ${abaFin === 'notas' ? telaNotasFiscais() : `
-      <button class="btn" onclick="ir('formFinanceiro', null, null)">${ICONE.mais}Cadastrar lançamento</button>
-      <div class="totais" id="totais-fin"></div>
-      ${botoesRelatorio('financeiro')}
+      ${abaFin === 'notas' ? listaNotasFiscais() : `
       <div class="cab-lista"><b id="titulo-lista"></b><button class="ordem" onclick="filtroFin.desc=!filtroFin.desc; listarFinanceiro()" id="btn-ordem"></button></div>
       <div id="lista-fin" class="cartao"></div>`}
     </div>`;
@@ -2130,12 +2141,12 @@ TELAS.arquivos = (id) => {
   const lista = ((G.raq_arquivos_pacientes || {})[id] || []).slice().sort((a, b) => String(b.dataUpload || '').localeCompare(String(a.dataUpload || '')));
   app.innerHTML = `${topo('Arquivos anexados')}
     ${faixaDoPaciente(p.id)}
-    <div class="conteudo">
-      <div class="botoes-arq">
+    <div class="botoes-arq junto-topo">
         <button class="btn" onclick="document.getElementById('arq-camera').click()">${ICONE_ARQ.camera}Fotografar</button>
         <button class="btn" onclick="document.getElementById('arq-galeria').click()">${ICONE_ARQ.galeria}Galeria</button>
         <button class="btn" onclick="document.getElementById('arq-arquivo').click()">${ICONE.mais}Arquivo</button>
-      </div>
+    </div>
+    <div class="conteudo">
       <input type="file" id="arq-camera" accept="image/*" capture="environment" hidden onchange="arquivosEscolhidos('${esc(id)}', this, 'foto')">
       <input type="file" id="arq-galeria" accept="image/*" multiple hidden onchange="arquivosEscolhidos('${esc(id)}', this, 'galeria')">
       <input type="file" id="arq-arquivo" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/*,application/pdf" hidden onchange="arquivosEscolhidos('${esc(id)}', this, 'arquivo')">
@@ -2324,6 +2335,14 @@ TELAS.documentos = (id) => {
   desenharFotosDoc(id, 'antes'); desenharFotosDoc(id, 'depois');
 };
 let _docPronto = null;
+function limparFormularioDoc(pid, tipo) {
+  if (rascunhoDocs[pid]) delete rascunhoDocs[pid][tipo];
+  if (tipo === 'encaminhamento' && fotosDoc[pid]) {
+    ['antes', 'depois'].forEach((k) => fotosDoc[pid][k].forEach((x) => URL.revokeObjectURL(x.url)));
+    delete fotosDoc[pid];
+  }
+  if (pilha.length && pilha[pilha.length - 1][0] === 'documentos') desenhar();
+}
 async function gerarDocumentoCel(pid, tipo) {
   const f = document.getElementById('form-doc-' + tipo); if (!f) return;
   const datas = lerDatas(f, [['data', tipo === 'atestado' ? 'Data da consulta' : 'Data', false], ['dataDoc', 'Data do documento', false]]); if (!datas) return;
@@ -2354,6 +2373,8 @@ async function gerarDocumentoCel(pid, tipo) {
   const h = new Date(); const sufixo = String(h.getDate()).padStart(2, '0') + String(h.getMonth() + 1).padStart(2, '0') + String(h.getFullYear()).slice(-2);
   const titulo = DOCS_FICHA.find((d) => d.tipo === tipo).titulo;
   _docPronto = { pid, tipo, sufixo, bytes, arquivo: new File([bytes], `${tipo}${sufixo}.pdf`, { type: 'application/pdf' }), guardado: false };
+  // documento pronto: o formulário volta limpo (o PDF continua na prévia para Enviar / Guardar cópia)
+  limparFormularioDoc(pid, tipo);
   try {
     await verPdf(new Blob([bytes], { type: 'application/pdf' }), titulo,
       `<div class="dupla" style="margin-top:12px"><button class="btn" id="btn-enviar-doc" onclick="enviarDocPronto()">Enviar PDF</button><button class="btn medio" id="btn-guardar-doc" onclick="guardarDocPronto(this)">Guardar cópia</button></div>`);
@@ -3181,7 +3202,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.21</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.22</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;

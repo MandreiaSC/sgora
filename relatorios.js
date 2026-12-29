@@ -198,8 +198,8 @@ async function pdfDoRelatorio(rel) {
 
 // ---------- botões nas telas ----------
 // Agenda geral e Financeiro geral: um botão só, discreto; o formato (PDF ou Excel) é escolhido depois
-function botoesRelatorio(qual) {
-  return `<button class="btn-relatorio" type="button" onclick="escolherFormato('${qual}')">${ICONE_COMPARTILHAR}Enviar relatório desta lista</button>`;
+function botoesRelatorio(qual, curto) {
+  return `<button class="btn-relatorio" type="button" onclick="escolherFormato('${qual}')">${ICONE_COMPARTILHAR}${curto ? 'Relatório' : 'Enviar relatório desta lista'}</button>`;
 }
 function escolherFormato(qual) {
   const titulo = qual === 'notas' ? 'Enviar ao contador' : 'Enviar relatório';
@@ -208,18 +208,24 @@ function escolherFormato(qual) {
     <button class="btn" type="button" onclick="this.closest('.veu').remove(); gerarRelatorio('${qual}','pdf')">Enviar PDF</button>
     <button class="btn claro" type="button" style="margin-top:10px" onclick="this.closest('.veu').remove(); gerarRelatorio('${qual}','xlsx')">Exportar para Excel</button>`, 'Cancelar');
 }
-// Financeiro → aba Notas fiscais (pelo mesmo Período, contado pela data de pagamento)
-function telaNotasFiscais() {
+// Financeiro → aba Ao contador (pelo mesmo Período, contado pela data de pagamento)
+// parte de cima (fica presa no alto da tela): período, situação, totais e Enviar ao contador
+function topoNotasFiscais() {
   const lista = lancamentosNotas();
   const total = lista.reduce((t, f) => t + valorReal(f.valor), 0);
-  const etq = (f) => f.notaFiscal === 'Sim' ? `<span class="etiqueta" style="background:#e3f5ef;color:#1d7a6d">Emitida${f.notaNumero ? ' nº ' + esc(f.notaNumero) : ''}</span>`
-    : f.notaSolicitada ? `<span class="etiqueta" style="background:#eceef8;color:#4a4f9a">Solicitada ${esc(dataBR(f.notaSolicitada).slice(0, 5))}</span>`
-    : '<span class="etiqueta" style="background:#fdf0dc;color:#9a5b00">A solicitar</span>';
   return `
       ${camposPeriodo(filtroFin, 'lerFiltroFin()')}
       ${campoSelect('Situação', 'f-sit-notas', SITUACOES_NOTA, situacaoNotas, 'situacaoNotas=this.value; desenhar()')}
       ${lista.length ? `<div class="totais"><div>Notas<b>${lista.length}</b></div><div>Valor total<b>${real(total)}</b></div></div>` : ''}
-      <button class="btn" type="button" onclick="escolherFormato('notas')">${ICONE_COMPARTILHAR}Enviar ao contador</button>
+      <button class="btn" type="button" onclick="escolherFormato('notas')">${ICONE_COMPARTILHAR}Enviar ao contador</button>`;
+}
+// parte de baixo (rola): Marcar como solicitadas hoje e a lista
+function listaNotasFiscais() {
+  const lista = lancamentosNotas();
+  const etq = (f) => f.notaFiscal === 'Sim' ? `<span class="etiqueta" style="background:#e3f5ef;color:#1d7a6d">Emitida${f.notaNumero ? ' nº ' + esc(f.notaNumero) : ''}</span>`
+    : f.notaSolicitada ? `<span class="etiqueta" style="background:#eceef8;color:#4a4f9a">Solicitada ${esc(dataBR(f.notaSolicitada).slice(0, 5))}</span>`
+    : '<span class="etiqueta" style="background:#fdf0dc;color:#9a5b00">A solicitar</span>';
+  return `
       ${situacaoNotas === 'solicitar' && lista.length ? `<button class="btn claro" type="button" onclick="marcarNotasSolicitadasHojeCel()">Marcar como solicitadas hoje</button>` : ''}
       ${lista.length ? `<div class="cartao">${lista.map((f) => `<div class="item-pac"><button class="abrir" onclick="ir('formFinanceiro','${esc(f.id)}')">
           <span class="n">${esc(nomeDoRegistro(f))}${marcaAvulso(f)}</span><span class="d">Pago em ${esc(dataBR(f.dataPagamento || f.data))} · ${esc(f.valor || '—')}</span></button>${etq(f)}</div>`).join('')}</div>`

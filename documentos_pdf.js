@@ -226,8 +226,8 @@
         }
       }
       y -= GAP;
-      // data e assinatura: um respiro depois das fotos (30 a 70 pt, conforme o espaço livre), mais perto do rodapé
-      assinatura(Math.max(30, Math.min(70, limite - 16 - (18 + aA + 44) - y)));
+      // data e assinatura: sempre DUAS LINHAS depois da última linha de fotos, em qualquer folha (pedido da Marcia, 28/12); o tamanho das fotos não muda
+      assinatura(2 * ENTRE);   // duas linhas (cabe na folga já reservada em ASSIN: o tamanho das fotos não muda)
       // numeração: "Página N de M", em todas as folhas
       const total = folhas.length;
       folhas.forEach((folha, i) => {
