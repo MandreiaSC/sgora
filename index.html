@@ -127,7 +127,7 @@
   .seg.seg4 button{font-size:13.5px; padding:0 2px;}
   .ordem{background:none; border:0; font-size:13px; color:var(--texto-sec); min-height:36px;}
   .item-pac{display:flex; align-items:center; gap:10px; padding:10px 6px 10px 14px;}
-  .item-pac button.abrir{flex:1; text-align:left; background:none; border:0; padding:0; color:var(--texto); font:inherit; min-width:0;}
+  .item-pac button.abrir{flex:1; text-align:left; background:none; border:0; padding:0; color:var(--texto); font:inherit; min-width:0; min-height:40px;}
   .item-pac .n{display:block; font-size:16px; font-weight:600;}
   .item-pac .d{display:block; font-size:13px; color:var(--texto-sec); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .olho{width:44px; height:44px; border:0; background:transparent; display:flex; align-items:center; justify-content:center; flex:none;}
@@ -574,6 +574,8 @@ function camposPeriodo(f, aoMudar) {
     ${f.periodo === 'personalizado' ? `<div class="dupla"><label class="campo campo-filtro">Data inicial<input type="date" id="f-ini" value="${esc(f.ini)}" onchange="${aoMudar}"></label>
       <label class="campo campo-filtro">Data final<input type="date" id="f-fim" value="${esc(f.fim)}" onchange="${aoMudar}"></label></div>` : ''}`;
 }
+// texto curto que termina numa palavra inteira, com "…" (nunca "orien")
+const resumoCurto = (t, max) => { t = String(t || '').replace(/\s+/g, ' ').trim(); if (t.length <= max) return t; const c = t.slice(0, max); const i = c.lastIndexOf(' '); return (i > max * 0.6 ? c.slice(0, i) : c).replace(/[\s,.;:—-]+$/, '') + '…'; };
 const nomeDoRegistro = (x) => x.pacienteId ? nomePaciente(x.pacienteId) : (x.pacienteNomeAvulso || '—');
 const marcaAvulso = (x) => x.pacienteId ? '' : ` <span class="avulso">${x.pacienteExcluido ? '(cadastro excluído)' : '(não cadastrado)'}</span>`;
 function semanaCurta(iso) { const d = new Date(iso + 'T00:00:00'); return isNaN(d) ? '' : DIAS[d.getDay()]; }
@@ -1449,8 +1451,8 @@ TELAS.dados = (id, extra) => {
           ${meia(selectForm('Sexo', 'sexo', p.sexo, OP_SEXO))}
           ${meia(campoForm('Naturalidade', 'naturalidade', p.naturalidade))}
           ${meia(selectForm('Estado civil', 'estadoCivil', p.estadoCivil, OP_ESTADO_CIVIL))}
-          ${meia(selectForm('Escolaridade', 'escolaridade', p.escolaridade, OP_ESCOLARIDADE))}
-          ${meia(campoForm('Profissão', 'profissao', p.profissao))}
+          ${selectForm('Escolaridade', 'escolaridade', p.escolaridade, OP_ESCOLARIDADE)}
+          ${campoForm('Profissão', 'profissao', p.profissao)}
           ${meia(campoForm('Identidade', 'identidade', p.identidade))}
           ${meia(campoForm('CPF', 'cpf', p.cpf, 'text', 'inputmode="numeric" placeholder="000.000.000-00" maxlength="14" oninput="this.value=MASCARAS.cpf(this.value)"'))}
         </div></details>
@@ -2808,7 +2810,7 @@ TELAS.formAgendamento = (id, pidFixo) => {
   formularioAlterado = false;
   const fixo = id ? a.pacienteId : pidFixo;
   const args = `${id ? `'${esc(id)}'` : 'null'}, ${pidFixo ? `'${esc(pidFixo)}'` : 'null'}`;
-  app.innerHTML = `${topo(id ? 'Editar agendamento' : 'Novo agendamento')}${faixaDoPaciente(fixo)}
+  app.innerHTML = `${topo(id ? 'Agendamento de ' + dataBR(a.data) : 'Novo agendamento')}${faixaDoPaciente(fixo)}
     <form class="conteudo" ${formularioVigiado('form-ag', `salvarAgendamentoCel(${args})`)}>
       <div class="cartao form-cartao">
         ${fixo ? '' : blocoPaciente(null, id ? !a.pacienteId : false, a.pacienteNomeAvulso, a.pacienteId)}
@@ -3061,7 +3063,7 @@ TELAS.formFinanceiro = (id, pidFixo, agendarDepois) => {
   formularioAlterado = false;
   const fixo = id ? f.pacienteId : pidFixo;
   const precisa = id ? (precisaNotaFiscal(f) ? 'Sim' : 'Não') : 'Não';
-  app.innerHTML = `${topo(id ? 'Financeiro de ' + dataBR(f.data) : 'Novo lançamento')}${faixaDoPaciente(fixo)}
+  app.innerHTML = `${topo(id ? 'Lançamento de ' + dataBR(f.data) : 'Novo lançamento')}${faixaDoPaciente(fixo)}
     <form class="conteudo" ${formularioVigiado('form-fin', `salvarFinanceiroCel(${id ? `'${esc(id)}'` : 'null'}, ${pidFixo ? `'${esc(pidFixo)}'` : 'null'}, ${agendarDepois ? 'true' : 'false'})`)}>
       <div class="cartao form-cartao">
         ${fixo ? '' : blocoPaciente(null, id ? !f.pacienteId : false, f.pacienteNomeAvulso, f.pacienteId)}
@@ -3213,7 +3215,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.25</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.27</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
@@ -3338,7 +3340,7 @@ TELAS.exportarFicha = (id) => {
           return caixa(st.fases.includes(n), `alternarFaseExport(${n})`, `Fase ${n}${n === faseAtual(p) ? ' (atual)' : ''}${q ? ' — ' + (q.length > 40 ? q.slice(0, 40) + '…' : q) : ''}`, f.inicio ? 'Início em ' + dataBR(f.inicio) : ''); }).join('')}</section>` : ''}
       <section class="cartao sec-form"><p class="sf-t">Consultas (${marcadas} de ${cons.length})</p>
         ${cons.length ? `<div class="links-marcar"><button type="button" onclick="marcarConsultasExport(true)">Marcar todas</button><span>·</span><button type="button" onclick="marcarConsultasExport(false)">Desmarcar todas</button></div>
-          ${cons.map((c) => caixa(!st.fora.has(c.id), `alternarConsultaExport('${esc(c.id)}')`, dataBR(c.data) + (fs.length > 1 ? ' · Fase ' + faseDaConsulta(c) : ''), String(c.tratamento || c.evolucao || '').slice(0, 60))).join('')}`
+          ${cons.map((c) => caixa(!st.fora.has(c.id), `alternarConsultaExport('${esc(c.id)}')`, dataBR(c.data) + (fs.length > 1 ? ' · Fase ' + faseDaConsulta(c) : ''), resumoCurto(c.tratamento || c.evolucao, 60))).join('')}`
           : '<p class="vazio" style="margin:6px 0">Nenhuma consulta nesta fase.</p>'}
       </section>
       <button class="btn" type="button" id="btn-gerar-ficha" onclick="gerarFichaCel('${esc(id)}')">Gerar PDF da ficha</button>
