@@ -1451,8 +1451,8 @@ TELAS.dados = (id, extra) => {
           ${meia(selectForm('Sexo', 'sexo', p.sexo, OP_SEXO))}
           ${meia(campoForm('Naturalidade', 'naturalidade', p.naturalidade))}
           ${meia(selectForm('Estado civil', 'estadoCivil', p.estadoCivil, OP_ESTADO_CIVIL))}
-          ${selectForm('Escolaridade', 'escolaridade', p.escolaridade, OP_ESCOLARIDADE)}
-          ${campoForm('Profissão', 'profissao', p.profissao)}
+          ${meia(selectForm('Escolaridade', 'escolaridade', p.escolaridade, OP_ESCOLARIDADE))}
+          ${meia(campoForm('Profissão', 'profissao', p.profissao))}
           ${meia(campoForm('Identidade', 'identidade', p.identidade))}
           ${meia(campoForm('CPF', 'cpf', p.cpf, 'text', 'inputmode="numeric" placeholder="000.000.000-00" maxlength="14" oninput="this.value=MASCARAS.cpf(this.value)"'))}
         </div></details>
@@ -3215,7 +3215,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.27</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.28</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
