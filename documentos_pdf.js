@@ -226,8 +226,8 @@
         }
       }
       y -= GAP;
-      // data e assinatura: sempre DUAS LINHAS depois da última linha de fotos, em qualquer folha (pedido da Marcia, 28/12); o tamanho das fotos não muda
-      assinatura(2 * ENTRE);   // duas linhas (cabe na folga já reservada em ASSIN: o tamanho das fotos não muda)
+      // data e assinatura: sempre UMA LINHA E MEIA depois da última linha de fotos, em qualquer folha (pedido da Marcia, 28/12); o tamanho das fotos não muda
+      assinatura(1.5 * ENTRE);   // uma linha e meia (cabe na folga já reservada em ASSIN: o tamanho das fotos não muda)
       // numeração: "Página N de M", em todas as folhas
       const total = folhas.length;
       folhas.forEach((folha, i) => {

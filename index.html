@@ -24,6 +24,7 @@
   /* topo pregado no alto da tela (23/12): o "sticky" não segurava em alguns celulares de verdade */
   .topo-preso{position:fixed !important; top:0; left:0; right:0; z-index:15; max-height:78dvh; overflow-y:auto; overscroll-behavior:contain;}
   .topo-com-pac .junto-topo{padding:4px 16px 12px;}
+  .junto-topo.junto-col{display:flex; flex-direction:column; gap:10px;}
   .barra-fixa > .btn-relatorio{margin:-6px 0 -4px;}
   /* Financeiro: parte presa enxuta (28/12) — totais numa faixa baixa; Cadastrar e Relatório na mesma linha */
   .acoes-fixas{display:flex; align-items:center; gap:10px;}
@@ -1972,8 +1973,8 @@ TELAS.agendaFicha = (id) => {
     .sort((a, b) => (String(a.data) + (a.horario || '')).localeCompare(String(b.data) + (b.horario || '')) * (agendaFichaDesc ? -1 : 1));
   app.innerHTML = `${topo('Agenda')}
     ${faixaDoPaciente(p.id)}
+    <div class="junto-topo"><button class="btn" onclick="ir('formAgendamento', null, '${esc(id)}')">${ICONE.mais}Novo agendamento</button></div>
     <div class="conteudo">
-      <button class="btn" onclick="ir('formAgendamento', null, '${esc(id)}')">${ICONE.mais}Novo agendamento</button>
       <button class="ordem ordem-data" onclick="agendaFichaDesc=!agendaFichaDesc; desenhar()">${agendaFichaDesc ? 'Data ▼ mais recentes' : 'Data ▲ mais antigas'}</button>
       ${lista.length ? `<section class="cartao">${lista.map((a) => `<button class="linha-ag" onclick="ir('formAgendamento','${esc(a.id)}')"><span class="data-ag">${esc(dataBR(a.data))}<small>${esc(a.horario || '')}</small></span>
           <span class="nome">${a.local ? esc(a.local) : ''}<span class="det">${esc((a.duracao || 60) + ' min')}</span></span>${etiquetaStatus(a.status)}</button>`).join('')}</section>`
@@ -2069,9 +2070,9 @@ TELAS.financeiroFicha = (id) => {
   const lista = G.raq_financeiro.filter((f) => f.pacienteId === id).sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')) * (finFichaDesc ? -1 : 1));
   app.innerHTML = `${topo('Financeiro')}
     ${faixaDoPaciente(p.id)}
+    <div class="junto-topo junto-col"><button class="btn" onclick="ir('formFinanceiro', null, '${esc(id)}')">${ICONE.mais}Novo lançamento</button>
+      ${lista.length ? `<div class="totais totais-mini">${totaisHtml(lista, 'todos')}</div>` : ''}</div>
     <div class="conteudo">
-      <button class="btn" onclick="ir('formFinanceiro', null, '${esc(id)}')">${ICONE.mais}Novo lançamento</button>
-      ${lista.length ? `<div class="totais">${totaisHtml(lista, 'todos')}</div>` : ''}
       <button class="ordem ordem-data" onclick="finFichaDesc=!finFichaDesc; desenhar()">${finFichaDesc ? 'Data ▼ mais recentes' : 'Data ▲ mais antigas'}</button>
       ${lista.length ? `<div class="cartao">${lista.map((f) => linhaLancamento(f, false)).join('')}</div>` : '<p class="vazio">Nenhum lançamento para este paciente ainda.</p>'}
     </div>`;
@@ -2701,8 +2702,8 @@ TELAS.consultas = (id) => {
     .sort((a, b) => consultasDesc ? String(b.data).localeCompare(String(a.data)) : String(a.data).localeCompare(String(b.data)));
   app.innerHTML = `${topo('Consultas')}
     ${faixaDoPaciente(p.id)}
+    <div class="junto-topo"><button class="btn" onclick="ir('formConsulta', null, '${esc(id)}', null)">${ICONE.mais}Cadastrar consulta</button></div>
     <div class="conteudo">
-      <button class="btn" onclick="ir('formConsulta', null, '${esc(id)}', null)">${ICONE.mais}Cadastrar consulta</button>
       <button class="ordem ordem-data" onclick="consultasDesc=!consultasDesc; desenhar()">${consultasDesc ? 'Data ▼ mais recentes' : 'Data ▲ mais antigas'}</button>
       ${lista.length ? lista.map((c) => `<div class="cartao consulta" role="button" style="cursor:pointer" onclick="ir('formConsulta','${esc(c.id)}','${esc(id)}', null)"><div class="t"><b>${esc(dataBR(c.data))}</b><button class="olho" style="width:36px;height:36px" aria-label="Visualizar" onclick="event.stopPropagation(); verConsulta('${esc(c.id)}')">${ICONE.olho}</button></div>
           ${c.tratamento ? `<div class="x"><i>Tratamento:</i> ${esc(c.tratamento)}</div>` : ''}${c.evolucao ? `<div class="x"><i>Evolução:</i> ${esc(c.evolucao)}</div>` : ''}</div>`).join('')
@@ -3202,7 +3203,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.22</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.23</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;
