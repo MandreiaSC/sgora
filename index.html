@@ -116,6 +116,11 @@
   /* pacientes */
   .cab-lista{display:flex; justify-content:space-between; align-items:center; gap:8px;}
   .cab-lista b{font-size:15px; color:var(--verde-escuro);}
+  /* Arquivos → Selecionar: compartilhar e lixeira só aparecem selecionando, presos no alto (28/12) */
+  .cab-sel .acoes-sel{display:flex; gap:8px; margin-left:auto;}
+  .ic-sel{width:42px; height:42px; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; border:1px solid var(--borda); background:#fff; color:var(--verde-escuro); padding:0;}
+  .ic-sel.perigo{color:#c0392b;}
+  .ic-sel:disabled{opacity:.35;}
   .seg{display:flex; background:#fff; border:1px solid var(--borda); border-radius:10px; padding:3px; gap:3px;}
   .seg button{flex:1; min-height:38px; border:0; border-radius:8px; background:none; font-size:15px; font-weight:600; color:var(--texto-sec);}
   .seg button.ativo{background:var(--verde); color:#fff;}
@@ -2147,32 +2152,37 @@ TELAS.arquivos = (id) => {
         <button class="btn" onclick="document.getElementById('arq-galeria').click()">${ICONE_ARQ.galeria}Galeria</button>
         <button class="btn" onclick="document.getElementById('arq-arquivo').click()">${ICONE.mais}Arquivo</button>
     </div>
+    ${selArq && lista.length ? `<div class="cab-lista cab-sel junto-topo"><b id="cont-arq">${textoContArq(lista.length)}</b>
+      <span class="acoes-sel"><button class="ic-sel" id="btn-compartilhar-arq" aria-label="Compartilhar selecionados" onclick="compartilharArquivosCel('${esc(id)}')" ${arqMarcados.size ? '' : 'disabled'}>${ICONE_COMPARTILHAR}</button>
+      <button class="ic-sel perigo" id="btn-excluir-arq" aria-label="Excluir selecionados" onclick="excluirArquivosCel('${esc(id)}')" ${arqMarcados.size ? '' : 'disabled'}>${ICONE.lixo.replace(/width="16" height="16"/, 'width="20" height="20"')}</button></span>
+      <button class="ordem" id="btn-sel-arq" onclick="alternarSelecaoArq()">Selecionando...</button></div>` : ''}
     <div class="conteudo">
       <input type="file" id="arq-camera" accept="image/*" capture="environment" hidden onchange="arquivosEscolhidos('${esc(id)}', this, 'foto')">
       <input type="file" id="arq-galeria" accept="image/*" multiple hidden onchange="arquivosEscolhidos('${esc(id)}', this, 'galeria')">
       <input type="file" id="arq-arquivo" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/*,application/pdf" hidden onchange="arquivosEscolhidos('${esc(id)}', this, 'arquivo')">
-      ${lista.length ? `<div class="cab-lista"><b>${lista.length} ${lista.length === 1 ? 'arquivo' : 'arquivos'}</b><button class="ordem" id="btn-sel-arq" onclick="alternarSelecaoArq()">${selArq ? 'Selecionando...' : 'Selecionar'}</button></div>
-        <div class="cartao${selArq ? ' selecionando' : ''}" id="lista-arq">${lista.map((a) => `<div class="item-pac"><span style="flex:none">${tipoArquivo(a) === 'imagem' ? ICONE_ARQ.imagem : ICONE_ARQ.doc}</span>
+      ${lista.length && !selArq ? `<div class="cab-lista"><b>${lista.length} ${lista.length === 1 ? 'arquivo' : 'arquivos'}</b><button class="ordem" id="btn-sel-arq" onclick="alternarSelecaoArq()">Selecionar</button></div>` : ''}
+      ${lista.length ? `<div class="cartao${selArq ? ' selecionando' : ''}" id="lista-arq">${lista.map((a) => `<div class="item-pac"><span style="flex:none">${tipoArquivo(a) === 'imagem' ? ICONE_ARQ.imagem : ICONE_ARQ.doc}</span>
           <button class="abrir" onclick="${selArq ? `marcarArq('${esc(a.id)}')` : `abrirArquivo('${esc(id)}','${esc(a.id)}')`}"><span class="n">${esc(a.nome || a.nomeOriginal || 'Arquivo')}</span>
           <span class="d">${esc([a.dataUpload ? new Date(a.dataUpload).toLocaleDateString('pt-BR') : '', tamanhoArquivo(a.tamanho)].filter(Boolean).join(' · '))}</span></button>
           ${selArq ? `<input type="checkbox" class="marca-arq" data-id="${esc(a.id)}" ${arqMarcados.has(a.id) ? 'checked' : ''} aria-label="Selecionar" onchange="marcarArq('${esc(a.id)}', this.checked)">`
-            : `<button class="olho" aria-label="Visualizar" onclick="abrirArquivo('${esc(id)}','${esc(a.id)}')">${ICONE.olho}</button>`}</div>`).join('')}</div>
-        ${selArq ? `<button class="btn" id="btn-compartilhar-arq" onclick="compartilharArquivosCel('${esc(id)}')" ${arqMarcados.size ? '' : 'disabled'}>${ICONE_COMPARTILHAR}Compartilhar selecionados${arqMarcados.size ? ` (${arqMarcados.size})` : ''}</button>
-          <button class="btn perigo" id="btn-excluir-arq" onclick="excluirArquivosCel('${esc(id)}')" ${arqMarcados.size ? '' : 'disabled'}>Excluir selecionados${arqMarcados.size ? ` (${arqMarcados.size})` : ''}</button>` : ''}`
+            : `<button class="olho" aria-label="Visualizar" onclick="abrirArquivo('${esc(id)}','${esc(a.id)}')">${ICONE.olho}</button>`}</div>`).join('')}</div>`
         : '<p class="vazio">Nenhum arquivo enviado ainda.</p>'}
     </div>`;
 };
 // selecionar e excluir arquivos (padrão do notebook: botão "Selecionar" → caixinhas → "Excluir selecionados")
 let selArq = false; const arqMarcados = new Set();
 function alternarSelecaoArq() { selArq = !selArq; arqMarcados.clear(); desenhar(); }
+// ao selecionar: a linha mostra quantos estão marcados; os símbolos (compartilhar, lixeira) acendem quando há algum
+function textoContArq(total) {
+  const n = arqMarcados.size;
+  return n ? `${n} ${n === 1 ? 'selecionado' : 'selecionados'}` : `${total} ${total === 1 ? 'arquivo' : 'arquivos'}`;
+}
 function marcarArq(aid, marcado) {
   if (marcado === undefined) marcado = !arqMarcados.has(aid);
   if (marcado) arqMarcados.add(aid); else arqMarcados.delete(aid);
   const cx = document.querySelector(`.marca-arq[data-id="${aid}"]`); if (cx) cx.checked = marcado;
-  const b = document.getElementById('btn-excluir-arq');
-  if (b) { b.disabled = !arqMarcados.size; b.textContent = 'Excluir selecionados' + (arqMarcados.size ? ` (${arqMarcados.size})` : ''); }
-  const bc = document.getElementById('btn-compartilhar-arq');
-  if (bc) { bc.disabled = !arqMarcados.size; bc.innerHTML = ICONE_COMPARTILHAR + 'Compartilhar selecionados' + (arqMarcados.size ? ` (${arqMarcados.size})` : ''); }
+  const c = document.getElementById('cont-arq'); if (c) c.textContent = textoContArq(document.querySelectorAll('.marca-arq').length);
+  ['btn-excluir-arq', 'btn-compartilhar-arq'].forEach((i) => { const b = document.getElementById(i); if (b) b.disabled = !arqMarcados.size; });
 }
 async function excluirArquivosCel(pid) {
   const ids = [...arqMarcados]; if (!ids.length) return;
@@ -3203,7 +3213,7 @@ TELAS.configuracoes = () => {
       <div class="cartao dados"><div class="l"><span>Última atualização</span><span>${esc(quandoCurto(estado.ultima))}</span></div></div>
       <button class="btn" onclick="atualizarComGoogle()">Atualizar agora</button>
       <p class="grupo">Sobre</p>
-      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.23</span></div></div>
+      <div class="cartao dados"><div class="l"><span>Versão</span><span>celular 0.9.25</span></div></div>
       <p style="font-size:12px;color:var(--texto-ter);margin:4px 2px">Usuários, backup, registro de atividades e licença ficam no notebook.</p>
       <button class="link" onclick="desligarCelular()">Tirar os dados deste celular</button>
     </div>`;

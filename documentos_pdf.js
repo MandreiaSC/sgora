@@ -145,7 +145,8 @@
       // a foto PREENCHE o quadro (as sobras são aparadas pelo centro, sem faixa cinza e sem moldura); 1 foto na linha =
       // centralizada, do mesmo tamanho; 3 = duas lado a lado e a terceira centralizada embaixo. As partes seguem uma
       // depois da outra (2 do inicial + 2 do atual cabem numa folha só). Data e assinatura sempre junto com as últimas fotos.
-      const Y_NOME = 184, TOPO = 194, GAP = 14, DATA = 16, LCOL = (LARG - GAP) / 2;
+      // 29/12 (Marcia): o documento todo sobe uma linha e meia (PRONTUÁRIO, Nome, títulos, fotos); sobra espaço embaixo
+      const SOBE = 1.5 * ENTRE, TOPO_ANTES = 194, Y_NOME = 184 - SOBE, TOPO = TOPO_ANTES - SOBE, GAP = 14, DATA = 16, LCOL = (LARG - GAP) / 2;
       limite = LIMITE - 4;
       const T_TIT = 4 + 22, T_DEPOIS = 4;                 // espaço do título da parte e depois do comentário
       const ASSIN = 30 + 18 + aA + 44 + 6;                // data, assinatura, nome, profissão, Crefito
@@ -157,14 +158,14 @@
         for (let i = 0; i < s.fotos.length; i += 2) linhas.push({ titulo, s, primeira: i === 0, inicioFolha: false, fotos: s.fotos.slice(i, i + 2) });
       });
       // distribui as linhas nas folhas com quadros de altura h (no máximo 2 linhas por folha)
-      const distribuir = (h) => {
+      const distribuir = (h, topo = TOPO) => {
         const folhasF = []; let atual = null, yy = 0;
         const alturaLinha = (ln, comTitulo) => (comTitulo ? T_TIT + linhasCom(ln.s) * ENTRE * (ln.primeira ? 1 : 0) + T_DEPOIS : 0) + h + (temData(ln.fotos) ? DATA : 0) + GAP;
         for (const ln of linhas) {
           const novaParte = !atual || atual.linhas.length === 0 || atual.linhas[atual.linhas.length - 1].s !== ln.s;
           const precisa = alturaLinha(ln, novaParte);
           if (!atual || atual.linhas.length === 2 || yy + precisa > limite) {
-            atual = { linhas: [] }; folhasF.push(atual); yy = TOPO;
+            atual = { linhas: [] }; folhasF.push(atual); yy = topo;
             yy += alturaLinha(ln, true);
           } else yy += precisa;
           atual.linhas.push(ln); atual.fim = yy;
@@ -176,12 +177,15 @@
         return folhasF;
       };
       // tamanho padrão do quadro (como no esboço); só encolhe um pouco se isso evitar uma folha a mais
-      let H_QUADRO = 150, folhasFotos = distribuir(150);
+      // (o tamanho é escolhido com o topo de antes: as fotos não mudam de tamanho por o documento ter subido)
+      let H_QUADRO = 150, folhasFotos = distribuir(150, TOPO_ANTES);
       for (let h = 145; h >= 115; h -= 5) {
-        const tentativa = distribuir(h);
+        const tentativa = distribuir(h, TOPO_ANTES);
         if (tentativa && (!folhasFotos || tentativa.length < folhasFotos.length)) { folhasFotos = tentativa; H_QUADRO = h; }
       }
-      if (!folhasFotos) { H_QUADRO = 115; folhasFotos = distribuir(115) || [{ linhas }]; }
+      if (!folhasFotos) { H_QUADRO = 115; folhasFotos = distribuir(115, TOPO_ANTES) || [{ linhas }]; }
+      // com esse tamanho, distribui de novo com o documento mais acima (o espaço ganho fica embaixo, para texto)
+      folhasFotos = distribuir(H_QUADRO) || folhasFotos;
       // apara cada foto no formato do quadro (corte pelo centro), no próprio aparelho
       const MOL = 3;                                       // moldura fina: margem branca + contorno (pedido da Marcia)
       const razao = (LCOL - 2 * MOL) / (H_QUADRO - 2 * MOL);
@@ -201,6 +205,11 @@
         f.img = await pdf.embedJpg(b);
       }
       const nomePaciente = () => {
+        // o título PRONTUÁRIO vem desenhado no fundo: nas folhas de fotos ele é coberto com a cor do fundo e escrito mais acima
+        const sx = W / 1241, sy = H / 1754;
+        pg.drawRectangle({ x: 503 * sx, y: H - 334 * sy, width: 194 * sx, height: 36 * sy, color: rgb(205 / 255, 223 / 255, 219 / 255) });
+        const tt = 'PRONTUÁRIO', tamT = 12 * (168 * sx) / timesB.widthOfTextAtSize(tt, 12);
+        escrever(tt, 599 * sx - timesB.widthOfTextAtSize(tt, tamT) / 2, 326.5 * sy - SOBE, timesB, tamT);
         escrever('Nome:', 41, Y_NOME, timesB);
         escrever(limpar(times, d.nome), 41 + timesB.widthOfTextAtSize('Nome: ', TAM), Y_NOME);
       };
